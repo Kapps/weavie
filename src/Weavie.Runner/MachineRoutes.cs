@@ -27,10 +27,13 @@ internal static class MachineRoutes {
 		api.MapPost(MachineApi.Clone, async (CloneRequest request, CancellationToken ct) => await Answer(
 			workspaces.Open(await GitService.CloneAsync(request.Origin, request.Parent, ct).ConfigureAwait(false)), ct).ConfigureAwait(false));
 
-		async Task<IResult> Answer(WorkspaceBackend? backend, CancellationToken ct) => backend is { WorkspaceRoot: { } folder }
-			? Results.Json(
+		async Task<IResult> Answer(WorkspaceBackend? backend, CancellationToken ct) {
+			if (backend is not { WorkspaceRoot: { } folder }) return Results.NoContent();
+			// The window connects to the address as soon as it has it.
+			await workspaces.ReadyAsync(backend, ct).ConfigureAwait(false);
+			return Results.Json(
 				new OpenMachineWorkspace(backend.Path, folder, await workspaces.OriginAsync(folder, ct).ConfigureAwait(false), backend.Token),
-				MachineJson.Default.OpenMachineWorkspace)
-			: Results.NoContent();
+				MachineJson.Default.OpenMachineWorkspace);
+		}
 	}
 }

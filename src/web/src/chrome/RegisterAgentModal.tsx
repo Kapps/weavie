@@ -89,7 +89,7 @@ export function RegisterAgentModal(props: {
       />
       <input
         class="session-prompt-input ui-field ui-field-mono"
-        type="text"
+        type="password"
         placeholder="runner token"
         spellcheck={false}
         autocomplete="off"

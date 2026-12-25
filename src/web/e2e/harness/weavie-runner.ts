@@ -84,31 +84,16 @@ export async function openOnRunner(
     method: "POST",
     headers: { Authorization: `Bearer ${runner.token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ folder }),
+    // Sized to fit inside Playwright's 30s test timeout: a stalled worker must fail here.
+    signal: AbortSignal.timeout(14_000),
+  }).catch((error) => {
+    throw new Error(`the runner did not open ${folder} (${error}):\n${runner.log()}`);
   });
   if (!response.ok) {
     throw new Error(`the runner could not open ${folder} (${response.status}):\n${runner.log()}`);
   }
   const { path, token } = (await response.json()) as { path: string; token: string };
   return { url: new URL(path, runner.url).href, token };
-}
-
-/** Waits until `url` answers with `status`; the runner answers 502 for a worker that is still starting. */
-async function waitForStatus(
-  url: string,
-  status: number,
-  getLog: () => string,
-  timeoutMs: number,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const response = await fetch(url);
-    await response.arrayBuffer();
-    if (response.status === status) return;
-    if (Date.now() > deadline) {
-      throw new Error(`the worker answered ${response.status}, not ${status}:\n${getLog()}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
 }
 
 /**
@@ -118,15 +103,7 @@ async function waitForStatus(
 export async function launchRemote(options: LaunchOptions): Promise<WeavieHost> {
   const runner = await launchRunner(options);
   try {
-    const worker = await openOnRunner(runner, runner.workspace);
-    // Sized to fit inside Playwright's 30s test timeout: a stalled worker must fail here, with the runner's log.
-    await waitForStatus(
-      `${worker.url}weavie-bridge?token=${worker.token}`,
-      400,
-      runner.log,
-      14_000,
-    );
-    return { ...runner, ...worker };
+    return { ...runner, ...(await openOnRunner(runner, runner.workspace)) };
   } catch (error) {
     await runner.stop();
     throw error;

@@ -78,12 +78,10 @@ public sealed class RunnerWorkspaces : IAsyncDisposable {
 	}
 
 	/// <summary>The status of the worker serving <paramref name="backend"/>.</summary>
-	public Task<string> StatusAsync(WorkspaceBackend backend) {
-		ArgumentNullException.ThrowIfNull(backend);
-		BackendManager worker;
-		lock (_gate) worker = _open[backend.Id];
-		return worker.StatusAsync(backend);
-	}
+	public Task<string> StatusAsync(WorkspaceBackend backend) => WorkerOf(backend).StatusAsync(backend);
+
+	/// <summary>Completes once <paramref name="backend"/>'s worker answers requests; throws when it gave up starting.</summary>
+	public Task ReadyAsync(WorkspaceBackend backend, CancellationToken ct) => WorkerOf(backend).ReadyAsync(backend, ct);
 
 	/// <summary>Brings every open workspace onto the staged build, each when its own sessions are quiet.</summary>
 	public Task ApplyStagedUpdateAsync(VersionStore store, CancellationToken ct) {
@@ -105,6 +103,11 @@ public sealed class RunnerWorkspaces : IAsyncDisposable {
 				return _updates.Count == 0 ? null : _updates.Values.MaxBy(update => Array.IndexOf(["updating", "rolled-back", "failed"], update.Phase));
 			}
 		}
+	}
+
+	private BackendManager WorkerOf(WorkspaceBackend backend) {
+		ArgumentNullException.ThrowIfNull(backend);
+		lock (_gate) return _open[backend.Id];
 	}
 
 	private WorkspaceBackend Start(string? folder) {

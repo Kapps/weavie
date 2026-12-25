@@ -122,6 +122,18 @@ public sealed class RunnerWorkspacesTests : IDisposable {
 		Assert.Equal("rolled-back", workspaces.UpdateState?.Phase);
 	}
 
+	[Fact]
+	public async Task AWorkspaceThatCantStartSaysSoInsteadOfKeepingItsWindowWaiting() {
+		var fleet = new Fleet(_root, "weavie", "game");
+		await using var workspaces = fleet.Workspaces;
+		fleet.Break("game", build: 100);
+
+		await workspaces.ReadyAsync(fleet.Open("weavie"), CancellationToken.None);
+		var refused = await Assert.ThrowsAsync<IOException>(() => workspaces.ReadyAsync(fleet.Open("game"), CancellationToken.None));
+
+		Assert.Equal("Weavie couldn't start for game. The runner's log says why.", refused.Message);
+	}
+
 	private RunnerWorkspaces Workspaces(Func<string?, BackendManager> createWorker) =>
 		new(_root.Combine("runner-workspaces.json"), createWorker);
 
@@ -160,7 +172,7 @@ public sealed class RunnerWorkspacesTests : IDisposable {
 
 		public RunnerWorkspaces Workspaces { get; }
 
-		public void Open(string name) => Workspaces.Open(_root.CreateDirectory(name));
+		public WorkspaceBackend Open(string name) => Workspaces.Open(_root.CreateDirectory(name));
 
 		public Task ConfirmAsync(string name) => Workspaces.ConfirmStagedWorkerAsync(_workers[name].Manager, Store, CancellationToken.None);
 

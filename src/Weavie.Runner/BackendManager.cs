@@ -10,6 +10,8 @@ namespace Weavie.Runner;
 /// <see cref="RunnerWorkspaces"/> keeps one per open workspace. See docs/specs/remote-sessions.md.
 /// </summary>
 public sealed partial class BackendManager : IAsyncDisposable {
+	private static readonly TimeSpan ReadyPollInterval = TimeSpan.FromMilliseconds(50);
+
 	private readonly RunnerOptions _options;
 	private readonly string? _workspaceRoot;
 	private readonly HeadlessLauncher _launcher;
@@ -114,6 +116,16 @@ public sealed partial class BackendManager : IAsyncDisposable {
 		}
 
 		return "running";
+	}
+
+	/// <summary>Completes once <paramref name="backend"/>'s worker answers requests; throws when it gave up starting.</summary>
+	public async Task ReadyAsync(WorkspaceBackend backend, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(backend);
+		string status;
+		while ((status = await StatusAsync(backend).ConfigureAwait(false)) != "running") {
+			if (status == "failed") throw new IOException($"Weavie couldn't start for {backend.Label}. The runner's log says why.");
+			await Task.Delay(ReadyPollInterval, ct).ConfigureAwait(false);
+		}
 	}
 
 	/// <summary>

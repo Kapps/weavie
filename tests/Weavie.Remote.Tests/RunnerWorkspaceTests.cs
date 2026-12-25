@@ -27,13 +27,13 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 		string infra = Repo("infra", null);
 
 		var first = await Runner.OpenAsync(game, CancellationToken.None);
+		Assert.Equal([game], await SessionReposAsync(first));
 		var second = await Runner.OpenAsync(infra, CancellationToken.None);
+		Assert.Equal([infra], await SessionReposAsync(second));
 
 		Assert.Equal((game, Origin), (first.Folder, first.Origin));
 		Assert.NotEqual(first.Path, second.Path);
 		Assert.Equal([infra, game], (await Runner.WorkspacesAsync(CancellationToken.None)).Select(workspace => workspace.Folder));
-		Assert.Equal([game], await SessionReposAsync(first));
-		Assert.Equal([infra], await SessionReposAsync(second));
 	}
 
 	[Fact]
@@ -107,16 +107,10 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 		return path;
 	}
 
-	// Retries only while the worker behind the address is still starting, as a page does.
+	// Connects once: an address is only given out when its worker answers.
 	private async Task<string[]> SessionReposAsync(OpenMachineWorkspace workspace) {
 		using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-		while (true) {
-			try {
-				var hello = await BridgeSocket.HelloAsync(new Uri(_host.BaseUrl + workspace.Path), workspace.Token, limit.Token);
-				return [.. hello.GetProperty("sessions").EnumerateArray().Select(session => session.GetProperty("repo").GetString()!)];
-			} catch (System.Net.WebSockets.WebSocketException) {
-				await Task.Delay(100, limit.Token);
-			}
-		}
+		var hello = await BridgeSocket.HelloAsync(new Uri(_host.BaseUrl + workspace.Path), workspace.Token, limit.Token);
+		return [.. hello.GetProperty("sessions").EnumerateArray().Select(session => session.GetProperty("repo").GetString()!)];
 	}
 }

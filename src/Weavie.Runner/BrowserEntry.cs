@@ -79,10 +79,5 @@ internal static class LastWorkspace {
 
 	public static string? Read(HttpContext context) => context.Request.Cookies[Cookie];
 
-	public static void Remember(HttpContext context, string id) => context.Response.Cookies.Append(Cookie, id, new CookieOptions {
-		HttpOnly = true,
-		IsEssential = true,
-		MaxAge = TimeSpan.FromDays(365),
-		SameSite = SameSiteMode.Strict,
-	});
+	public static void Remember(HttpContext context, string id) => context.Response.Cookies.Append(Cookie, id, PersistentTokenCookie.Options(context));
 }

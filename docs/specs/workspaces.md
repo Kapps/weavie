@@ -80,8 +80,10 @@ sequenceDiagram
 
 - The page never holds a runner's own token. It asks its own host (`MachineFeature`), which asks the runner
   (`RunnerClient`), and is given the worker's address with the token all of that runner's workers take.
-- The folder list starts beside the workspaces the machine already has, or in the home folder of the runner's user. It
-  reads the `origin` of each repo it lists to mark the matching one, and searches nothing else.
+- The machine's answer waits until the workspace's worker is up, so the page's first connection finds it.
+- The folder list starts beside the workspaces the machine already has. With none there, and for Open Remote Folder, it
+  starts in the home folder of the runner's user. It reads the `origin` of each repo it lists to mark the matching one,
+  and searches nothing else.
 - A folder with no `origin` can't be recognised on another machine, so its workspace has sessions only where it is.
 - With two checkouts of the main repo on a machine, the one opened last is used.
 - A machine needs the main repo before it can hold the workspace's sessions in other repos.

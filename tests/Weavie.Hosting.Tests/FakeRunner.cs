@@ -61,9 +61,9 @@ internal sealed class FakeRunner : IAsyncDisposable {
 		_app.MapGet(MachineApi.Workspaces, () => Results.Json(
 			(IReadOnlyList<MachineWorkspace>)[.. Folders.Select(folder => new MachineWorkspace(PathOf(folder.Key), folder.Key, folder.Value))],
 			MachineJson.Default.IReadOnlyListMachineWorkspace));
-		_app.MapGet(MachineApi.Find, (string origin) => {
-			Calls.Add($"find {origin}");
-			return Answer(Folders.LastOrDefault(folder => RepoOrigin.Same(folder.Value, origin)).Key);
+		_app.MapGet(MachineApi.Find, (string origin, string? folder) => {
+			Calls.Add(folder is null ? $"find {origin}" : $"find {origin} {folder}");
+			return Answer(Folders.OrderBy(known => known.Key == folder).LastOrDefault(known => RepoOrigin.Same(known.Value, origin)).Key);
 		});
 		_app.MapGet(MachineApi.Folders, (string? path, string? origin) => {
 			Calls.Add($"folders {path ?? "-"} {origin ?? "-"}");

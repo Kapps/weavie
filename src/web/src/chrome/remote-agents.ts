@@ -109,10 +109,15 @@ function reconcile(list: readonly RemoteMachine[]): void {
 
 onRemoteMachines(reconcile);
 
-// Asked again on every attempt, so a restarted runner or a folder picked meanwhile is followed.
+// Asked again on every attempt, so a restarted runner or a folder picked meanwhile is followed. The connection stays on
+// its checkout even when another one was opened there since.
 function connectAgent(name: string): void {
+  let connected: string | null = null;
   connectBackend(remoteBackendId(name), name, async (signal) => {
-    const found = await findWorkspaceOn(name, signal);
+    const found = await findWorkspaceOn(name, connected, signal);
+    if (!signal.aborted) {
+      connected = found.folder;
+    }
     setRecognisable(found.recognisable);
     return found.address;
   });

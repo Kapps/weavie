@@ -52,9 +52,15 @@ public sealed class RunnerWorkspaces : IAsyncDisposable {
 		return Start(workspace.Folder);
 	}
 
-	/// <summary>Opens the most recent known checkout of <paramref name="origin"/>, or returns null when there is none.</summary>
-	public async Task<WorkspaceBackend?> OpenRepoAsync(string origin, CancellationToken ct) =>
-		await _folders.FindAsync(Known, origin, ct).ConfigureAwait(false) is { } folder ? Start(folder) : null;
+	/// <summary>
+	/// Opens the known checkout of <paramref name="origin"/> in <paramref name="connected"/>, or else the most recent one.
+	/// Returns null when there is none.
+	/// </summary>
+	public async Task<WorkspaceBackend?> OpenRepoAsync(string origin, string? connected, CancellationToken ct) {
+		string? id = connected is null ? null : WorkspaceBackend.IdOf(connected);
+		var folders = Known.OrderByDescending(folder => WorkspaceBackend.IdOf(folder) == id);
+		return await _folders.FindAsync(folders, origin, ct).ConfigureAwait(false) is { } found ? Start(found) : null;
+	}
 
 	/// <summary><paramref name="folder"/>'s <c>origin</c>, without credentials.</summary>
 	public async Task<string?> OriginAsync(string folder, CancellationToken ct) =>

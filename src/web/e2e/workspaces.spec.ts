@@ -233,7 +233,7 @@ test.describe("workspaces on other machines", () => {
 
   test("a folder no other machine can recognise offers none of them", async ({ page }) => {
     host.onHost("request", "machines", "connect", (message) =>
-      host.respond(message, { address: null, recognisable: false }),
+      host.respond(message, { address: null, folder: null, recognisable: false }),
     );
     host.setMachine("devbox", null);
     const location = await openSessions(page, host);

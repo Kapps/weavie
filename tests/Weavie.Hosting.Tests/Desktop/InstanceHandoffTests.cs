@@ -19,8 +19,9 @@ public sealed class InstanceHandoffTests {
 		Assert.NotEqual(first, InstanceProtocol.PipeName("/home/b/.weavie", App));
 		Assert.NotEqual(first, InstanceProtocol.PipeName("/home/a/.weavie", "other"));
 		Assert.Equal(first, InstanceProtocol.PipeName("/home/a/.weavie", App));
-		// macOS caps sun_path at 104 bytes and prefixes a long TMPDIR, so the name itself must stay small.
-		Assert.True(first.Length <= 32, first);
+		// macOS caps sun_path at 104 bytes. A relative name would be put in TMPDIR, where a launch with another one can't find it.
+		Assert.True(first.Length <= 40, first);
+		Assert.Equal(!OperatingSystem.IsWindows(), Path.IsPathRooted(first));
 	}
 
 	[Fact]
@@ -87,7 +88,6 @@ public sealed class InstanceHandoffTests {
 
 		Assert.True(owner.TryStart());
 		Assert.False(second.TryStart());
-		Assert.True(second.HeldElsewhere);
 		Assert.Equal("owner", (await InstanceClient.OfferAsync(root.Path, App, ["/tmp/a.ts"], CancellationToken.None))?.Root);
 	}
 
@@ -125,13 +125,50 @@ public sealed class InstanceHandoffTests {
 			(await InstanceClient.OfferAsync(root.Path, App, ["/tmp/a.ts"], CancellationToken.None))?.Root);
 	}
 
+	public static TheoryData<Exception> UnavailableEndpoint => [
+		new IOException("bind failed"),
+		new SocketException((int)SocketError.AddressAlreadyInUse),
+		new UnauthorizedAccessException("denied"),
+	];
+
+	[Theory]
+	[MemberData(nameof(UnavailableEndpoint))]
+	public async Task AnEndpointThatCannotBeOpenedLeavesTheInstanceInPlaceAndIsReported(Exception failure) {
+		// Giving the root up would let the next launch become a second app on it.
+		using var root = NewRoot();
+		await using var server = FailingServer(root, failure);
+		await using var second = Server(root, _ => new HandoffReply(true, "second"));
+
+		Assert.True(server.TryStart());
+		Assert.Equal(failure.Message, server.Problem);
+		Assert.False(second.TryStart());
+	}
+
 	[Fact]
-	public async Task APartialListenerBindFailureAlwaysReleasesTheRoot() {
-		await AssertFailedStartReleasesRoot(new IOException("bind failed"), false);
-		await AssertFailedStartReleasesRoot(
-			new SocketException((int)SocketError.AddressAlreadyInUse),
-			false);
-		await AssertFailedStartReleasesRoot(new InvalidOperationException("unexpected"), true);
+	public async Task AnUnexpectedStartFailureReleasesTheRoot() {
+		using var root = NewRoot();
+		var failure = new InvalidOperationException("unexpected");
+		await using var failed = FailingServer(root, failure);
+		await using var replacement = Server(root, _ => new HandoffReply(true, "replacement"));
+
+		Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => failed.TryStart()));
+		Assert.True(replacement.TryStart());
+		Assert.Empty(replacement.Problem);
+		Assert.Equal(
+			"replacement",
+			(await InstanceClient.OfferAsync(root.Path, App, ["/tmp/a.ts"], CancellationToken.None))?.Root);
+	}
+
+	[Fact]
+	public async Task ARootThatCannotBeWrittenIsReported() {
+		using var root = NewRoot();
+		string file = Path.Combine(root.Path, "file");
+		await File.WriteAllTextAsync(file, string.Empty);
+		await using var server = new InstanceServer(
+			Path.Combine(file, "root"), App, (_, _) => Task.FromResult(new HandoffReply(true, string.Empty)), _ => { });
+
+		Assert.True(server.TryStart());
+		Assert.NotEmpty(server.Problem);
 	}
 
 	[Fact]
@@ -170,32 +207,14 @@ public sealed class InstanceHandoffTests {
 	private static InstanceServer Server(TempDirectory root, Func<HandoffRequest, HandoffReply> handle) =>
 		new(root.Path, App, (request, _) => Task.FromResult(handle(request)), _ => { });
 
-	private static async Task AssertFailedStartReleasesRoot(Exception failure, bool throws) {
-		using var root = NewRoot();
+	// Fails partway through opening its listeners.
+	private static InstanceServer FailingServer(TempDirectory root, Exception failure) {
 		int opened = 0;
-		await using var failed = new InstanceServer(
+		return new InstanceServer(
 			root.Path,
 			App,
 			(_, _) => Task.FromResult(new HandoffReply(true, "failed")),
 			_ => { },
-			pipeName => Interlocked.Increment(ref opened) == 2
-				? throw failure
-				: InstanceServer.OpenListener(pipeName));
-		if (throws) {
-			Assert.Same(
-				failure,
-				Assert.Throws(failure.GetType(), () => {
-					failed.TryStart();
-				}));
-		} else {
-			Assert.False(failed.TryStart());
-			Assert.False(failed.HeldElsewhere);
-		}
-
-		await using var replacement = Server(root, _ => new HandoffReply(true, "replacement"));
-		Assert.True(replacement.TryStart());
-		Assert.Equal(
-			"replacement",
-			(await InstanceClient.OfferAsync(root.Path, App, ["/tmp/a.ts"], CancellationToken.None))?.Root);
+			pipeName => ++opened == 2 ? throw failure : InstanceServer.OpenListener(pipeName));
 	}
 }

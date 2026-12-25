@@ -33,13 +33,15 @@ public static class InstanceProtocol {
 
 	/// <summary>
 	/// The pipe name of <paramref name="app"/> in <paramref name="weavieRoot"/>: the desktop app and a headless host can
-	/// share a root, and neither stands in for the other. Short by construction: macOS caps a Unix socket path at 104 bytes.
+	/// share a root, and neither stands in for the other. On Unix it is the socket's path, outside <c>$TMPDIR</c>, which can
+	/// differ between two launches, and outside the root, which can exceed the 104 bytes macOS allows.
 	/// </summary>
 	public static string PipeName(string weavieRoot, string app) {
 		ArgumentException.ThrowIfNullOrEmpty(weavieRoot);
 		ArgumentException.ThrowIfNullOrEmpty(app);
 		byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{app}\n{Path.GetFullPath(weavieRoot)}"));
-		return $"weavie-open-{Convert.ToHexString(hash)[..16].ToLowerInvariant()}";
+		string name = $"weavie-open-{Convert.ToHexString(hash)[..16].ToLowerInvariant()}";
+		return OperatingSystem.IsWindows() ? name : $"/tmp/{name}";
 	}
 
 	/// <summary>Serializes what a second launch is handing over.</summary>

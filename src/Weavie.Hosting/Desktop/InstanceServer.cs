@@ -44,37 +44,34 @@ public sealed class InstanceServer : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(log);
 		ArgumentNullException.ThrowIfNull(openListener);
 		_pipeName = InstanceProtocol.PipeName(weavieRoot, app);
-		_lockPath = Path.Combine(weavieRoot, $"{_pipeName}.owner");
+		_lockPath = Path.Combine(weavieRoot, $"{Path.GetFileName(_pipeName)}.owner");
 		_handle = handle;
 		_log = log;
 		_openListener = openListener;
 	}
 
-	/// <summary>Whether the last <see cref="TryStart"/> failed because another process already serves handovers.</summary>
-	public bool HeldElsewhere { get; private set; }
+	/// <summary>Why later launches can't reach this process although it is the instance; empty when they can.</summary>
+	public string Problem { get; private set; } = string.Empty;
 
 	/// <summary>
-	/// Becomes the instance that serves handovers, or returns false when another process already is
-	/// (<see cref="HeldElsewhere"/>) or the endpoint can't be opened. Binding alone cannot decide that: a second bind of the
-	/// same name takes the endpoint over on Unix, leaving the first one listening where no caller reaches it. May be
-	/// called again after it returns false.
+	/// Becomes the instance that serves handovers, or returns false when another process already is; call again to retry.
+	/// Binding alone cannot decide that: a second bind of the same name takes the endpoint over on Unix, leaving the
+	/// first one listening where no caller reaches it. An endpoint that can't be opened is a <see cref="Problem"/>.
 	/// </summary>
 	public bool TryStart() {
-		if (_acceptLoop is not null) {
+		if (_ownership is not null) {
 			throw new InvalidOperationException("The instance server is already started.");
 		}
 
-		HeldElsewhere = false;
 		try {
 			Directory.CreateDirectory(Path.GetDirectoryName(_lockPath)!);
 			// The file stays behind: deleting it could leave one process holding the old file and another a new one.
 			_ownership = new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 		} catch (IOException ex) when (FileLock.IsHeldElsewhere(ex)) {
-			HeldElsewhere = true;
 			return false;
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-			_log($"Could not claim the open-with endpoint: {ex.Message}");
-			return false;
+			ReportUnreachable(ex);
+			return true;
 		}
 
 		var listeners = new List<NamedPipeServerStream>(MaxInstances);
@@ -86,12 +83,12 @@ public sealed class InstanceServer : IAsyncDisposable {
 			foreach (var listener in listeners) {
 				listener.Dispose();
 			}
+			if (IsEndpointUnavailable(ex)) {
+				ReportUnreachable(ex);
+				return true;
+			}
 			_ownership.Dispose();
 			_ownership = null;
-			if (IsEndpointUnavailable(ex)) {
-				_log($"Opening files from the desktop is unavailable: {ex.Message}");
-				return false;
-			}
 			throw;
 		}
 
@@ -132,6 +129,11 @@ public sealed class InstanceServer : IAsyncDisposable {
 		} finally {
 			server?.Dispose();
 		}
+	}
+
+	private void ReportUnreachable(Exception ex) {
+		Problem = ex.Message;
+		_log($"Later launches can't reach this process: {ex.Message}");
 	}
 
 	private static bool IsEndpointUnavailable(Exception ex) =>

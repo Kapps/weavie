@@ -29,7 +29,7 @@ public static class SingleInstance {
 		ArgumentNullException.ThrowIfNull(offer);
 		long started = Stopwatch.GetTimestamp();
 		bool unanswered = false;
-		while (!server.TryStart() && server.HeldElsewhere) {
+		while (!server.TryStart()) {
 			var reply = await offer().ConfigureAwait(false);
 			if (reply is { Accepted: true }) {
 				return LaunchRole.HandedOver;

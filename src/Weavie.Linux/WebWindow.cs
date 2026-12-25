@@ -23,7 +23,6 @@ internal abstract partial class WebWindow : IWebSurface, IShellWindow {
 		Title = title;
 		_window = Gtk.gtk_window_new();
 		Gtk.gtk_window_set_title(_window, title);
-		Gtk.gtk_window_set_icon_name(_window, LinuxDesktopIdentity.AppId);
 		// A dialog blocks input to its own window's group, so each window is one: the others stay usable.
 		IntPtr group = Gtk.gtk_window_group_new();
 		Gtk.gtk_window_group_add_window(group, _window);
@@ -138,11 +137,11 @@ internal abstract partial class WebWindow : IWebSurface, IShellWindow {
 	/// <summary>Pushes the window's current state to its page.</summary>
 	protected void PushState() => PushState(Gtk.gtk_window_is_maximized(_window), Gtk.gtk_window_is_active(_window));
 
-	/// <summary>The window's size on screen, zero while it is hidden.</summary>
-	protected (int Width, int Height, bool Maximized) Measure() => (
-		Gtk.gtk_widget_get_width(_window),
-		Gtk.gtk_widget_get_height(_window),
-		Gtk.gtk_window_is_maximized(_window));
+	/// <summary>The size to open the window at next time, which a maximized or hidden window keeps too.</summary>
+	protected (int Width, int Height, bool Maximized) Measure() {
+		Gtk.gtk_window_get_default_size(_window, out int width, out int height);
+		return (width, height, Gtk.gtk_window_is_maximized(_window));
+	}
 
 	private void OnStateChanged() {
 		if (_closing) {

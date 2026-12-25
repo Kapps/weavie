@@ -29,7 +29,7 @@ if (role == LaunchRole.HandedOver) {
 }
 
 if (role == LaunchRole.Unanswered) {
-	Gtk.gtk_init();
+	InitializeGtk();
 	Alert.ShowAndWait(
 		"Weavie is already running, but it isn't answering",
 		"Quit it or wait until it answers, then open Weavie again.");
@@ -39,9 +39,8 @@ if (role == LaunchRole.Unanswered) {
 LinuxGraphicsCompatibility.Apply();
 // Before GTK: the display-sync library only wins symbol resolution while libdrm is still unloaded.
 DisplaySync.Load();
-GLib.g_set_prgname(LinuxDesktopIdentity.AppId);
 LinuxDesktopIdentity.EnsureInstalled();
-Gtk.gtk_init();
+InitializeGtk();
 DisplaySync.TrackMonitors();
 if (!GStreamer.HasAutoAudioSink()) {
 	Alert.ShowAndWait(
@@ -58,3 +57,10 @@ ready.SetResult(app);
 GtkMain.Run();
 app.Shutdown();
 return 0;
+
+// The desktop names every window, dialogs included, after the program and gives it this icon.
+static void InitializeGtk() {
+	GLib.g_set_prgname(LinuxDesktopIdentity.AppId);
+	Gtk.gtk_init();
+	Gtk.gtk_window_set_default_icon_name(LinuxDesktopIdentity.AppId);
+}

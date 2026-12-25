@@ -117,8 +117,10 @@ export const test = base.extend<
         });
         void exited.catch(() => {});
         if (proc.pid === undefined) throw new Error("Desktop process failed to start");
+        // Its temp folder differs from the running app's, as it does between a shell and the file manager.
+        const env = { ...options.env, TMPDIR: fake.home };
         const launch = (...paths: string[]) =>
-          promisify(execFile)(desktopApp.exe, paths, { ...options, timeout: 20_000 });
+          promisify(execFile)(desktopApp.exe, paths, { ...options, env, timeout: 20_000 });
         return { workspace: fake.workspace, pid: proc.pid, exited, launch };
       };
       await use((driver) => {

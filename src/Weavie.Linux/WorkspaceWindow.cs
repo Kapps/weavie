@@ -14,6 +14,9 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 	private readonly SystemNotificationChannel _notifications;
 	private readonly HostCore _core;
 
+	// What there was to say before the page could show it; null once it can.
+	private List<(string Level, string Message)>? _early = [];
+
 	/// <summary>Opens a window onto <paramref name="root"/> at its saved size and starts loading the workspace.</summary>
 	internal WorkspaceWindow(LinuxApp app, string root, string? activationToken)
 		: base(app, $"{WorkspaceNaming.Label(root)} — weavie") {
@@ -31,7 +34,7 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 		var placement = WindowPlacement.Resolve(_core.SavedWindow, [], 1280, 840);
 		Show(placement.Width, placement.Height, placement is { UseSaved: true, Maximized: true }, activationToken);
 		_core.AttachPageZoom(this);
-		_core.Ready += PushState;
+		_core.Ready += OnPageReady;
 		_ = LoadAsync();
 	}
 
@@ -44,8 +47,14 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 	/// <summary>Reveals <paramref name="file"/> in this window once its page can show it.</summary>
 	internal void RevealFile(string file) => _core.RequestOpenPath(file);
 
-	/// <summary>Shows a transient notification in this window's page.</summary>
-	internal void Notify(string level, string message) => _core.Notify(level, message);
+	/// <summary>Shows a transient notification in this window's page, once it has loaded.</summary>
+	internal void Notify(string level, string message) {
+		if (_early is { } early) {
+			early.Add((level, message));
+		} else {
+			_core.Notify(level, message);
+		}
+	}
 
 	void IShellMenuActions.ShowOpenFolderPicker() => PickFolder();
 
@@ -60,13 +69,23 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 
 	/// <inheritdoc/>
 	protected override async Task EndAsync() {
-		_core.Ready -= PushState;
-		_core.SaveWindow(CaptureGeometry());
+		_core.Ready -= OnPageReady;
+		var (width, height, maximized) = Measure();
+		_core.SaveWindow(new LayoutGeometry { X = 0, Y = 0, Width = width, Height = height, Maximized = maximized });
 		try {
 			// Off the main thread, which the other windows need while the agents here shut down.
 			await Task.Run(() => _core.DisposeAsync().AsTask()).ConfigureAwait(false);
 		} finally {
 			_notifications.Dispose();
+		}
+	}
+
+	private void OnPageReady() {
+		PushState();
+		var early = _early;
+		_early = null;
+		foreach (var (level, message) in early ?? []) {
+			_core.Notify(level, message);
 		}
 	}
 
@@ -76,18 +95,5 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 		} catch (Exception ex) {
 			App.ReportLoadFailure(this, ex);
 		}
-	}
-
-	/// <summary>
-	/// Snapshots the current geometry. A maximized or hidden window is not reporting the bounds to restore to
-	/// — hidden it reports nothing at all — so the last ones it did report stand.
-	/// </summary>
-	private LayoutGeometry CaptureGeometry() {
-		var (width, height, maximized) = Measure();
-		if ((maximized || width == 0 || height == 0) && _core.SavedWindow is { } prior) {
-			return prior with { Maximized = maximized };
-		}
-
-		return new LayoutGeometry { X = 0, Y = 0, Width = width, Height = height, Maximized = maximized };
 	}
 }

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using Weavie.Hosting.Desktop;
 using Xunit;
 
 namespace Weavie.Linux.Tests;
@@ -90,6 +91,8 @@ public sealed class LinuxWaylandIdentityTests {
 		} finally {
 			await StopAsync(app);
 			await StopAsync(weston);
+			// The killed app leaves its socket behind, outside the folders this test owns.
+			File.Delete(InstanceProtocol.PipeName(root.Combine("weavie"), "desktop"));
 		}
 	}
 

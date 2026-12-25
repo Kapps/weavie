@@ -7,7 +7,12 @@ namespace Weavie.Linux;
 // Opening workspaces: from a window's own menu, from this launch, and from the later launches handed over to it.
 internal sealed partial class LinuxApp {
 	/// <summary>Opens what this launch was asked to, or the last workspace, or the home screen.</summary>
-	internal void Start(IReadOnlyList<string> paths) => Take(Launch.Read(paths, string.Empty));
+	internal void Start(IReadOnlyList<string> paths) {
+		Take(Launch.Read(paths, string.Empty));
+		if (_instance is { Problem: { Length: > 0 } problem }) {
+			Tell("error", "Folders opened from the file manager won't reach this Weavie", problem);
+		}
+	}
 
 	/// <summary>Opens what a later launch was asked to; declined while the app is quitting. Any thread.</summary>
 	internal Task<HandoffReply> TakeAsync(HandoffRequest request, CancellationToken ct) {

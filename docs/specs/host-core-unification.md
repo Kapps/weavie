@@ -55,6 +55,7 @@ flowchart TB
 ```
 
 The app holds the lock until every window has shut down and saved, so two processes never write one workspace's state.
+An app that can't open the socket later launches use keeps the lock and says so in its window.
 
 Native transports expose one `WebPeer.Native`. The headless WebSocket transport assigns an opaque peer to
 each connection, broadcasts events to all peers, and unicasts responses through `Send`.

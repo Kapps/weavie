@@ -21,9 +21,9 @@ internal static partial class Gtk {
 	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial void gtk_window_set_title(IntPtr window, string title);
 
-	/// <summary>Names the themed icon the shell shows for the window — the one <c>LinuxDesktopIdentity</c> installs.</summary>
+	/// <summary>Names the themed icon the shell shows for every window — the one <c>LinuxDesktopIdentity</c> installs.</summary>
 	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
-	internal static partial void gtk_window_set_icon_name(IntPtr window, string name);
+	internal static partial void gtk_window_set_default_icon_name(string name);
 
 	/// <summary>Hands the window the activation token that lets the compositor raise it.</summary>
 	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
@@ -31,6 +31,10 @@ internal static partial class Gtk {
 
 	[LibraryImport(Lib)]
 	internal static partial void gtk_window_set_default_size(IntPtr window, int width, int height);
+
+	/// <summary>Reads the size to restore the window at: it follows the user's resizes, but not maximizing or hiding.</summary>
+	[LibraryImport(Lib)]
+	internal static partial void gtk_window_get_default_size(IntPtr window, out int width, out int height);
 
 	[LibraryImport(Lib)]
 	internal static partial void gtk_window_maximize(IntPtr window);
@@ -87,12 +91,6 @@ internal static partial class Gtk {
 
 	[LibraryImport(Lib)]
 	internal static partial void gtk_window_destroy(IntPtr window);
-
-	[LibraryImport(Lib)]
-	internal static partial int gtk_widget_get_width(IntPtr widget);
-
-	[LibraryImport(Lib)]
-	internal static partial int gtk_widget_get_height(IntPtr widget);
 
 	[LibraryImport(Lib)]
 	internal static partial void gtk_widget_set_visible(IntPtr widget, [MarshalAs(UnmanagedType.Bool)] bool visible);

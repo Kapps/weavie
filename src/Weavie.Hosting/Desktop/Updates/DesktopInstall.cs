@@ -23,8 +23,6 @@ internal sealed class DesktopInstall : IDisposable {
 	private readonly string _previous;
 	private readonly string _outcome;
 	private readonly string _onQuit;
-	// How .NET reports a file another process has locked, on Windows, Linux and macOS.
-	private static readonly int[] LockedErrors = [unchecked((int)0x80070020), 11, 35];
 	// Shared by every process running from this copy, and exclusive to the one replacing it.
 	private FileStream? _hold;
 
@@ -126,7 +124,7 @@ internal sealed class DesktopInstall : IDisposable {
 			try {
 				_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
 				return waited;
-			} catch (IOException ex) when (LockedErrors.Contains(ex.HResult)) {
+			} catch (IOException ex) when (FileLock.IsHeldElsewhere(ex)) {
 				Thread.Sleep(50);
 			}
 		}

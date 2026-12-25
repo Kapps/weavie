@@ -1,20 +1,39 @@
 using Weavie.Core;
-using Weavie.Core.Shell;
-using Weavie.Hosting;
 using Weavie.Hosting.Desktop;
 using Weavie.Linux;
 using Weavie.Linux.Hosting;
 using Weavie.Linux.Native;
 
-// Before any GTK or graphics setup: a launch that only hands paths to the running instance must cost
-// nothing and exit, not boot a second app behind the first one's window.
+const string instanceName = "desktop";
 var launch = LaunchArguments.Parse(args);
-// Blocking, not awaited: an async entry point resumes on the thread pool, and everything below — gtk_init,
-// the web view, the main loop — must run on the process main thread.
-if (launch.Paths.Count > 0
-	&& InstanceClient.OfferAsync(WeaviePaths.Root, launch.Paths, CancellationToken.None)
-		.GetAwaiter().GetResult().Accepted) {
+var ready = new TaskCompletionSource<LinuxApp>(TaskCreationOptions.RunContinuationsAsynchronously);
+var instance = new InstanceServer(
+	WeaviePaths.Root,
+	instanceName,
+	async (request, ct) => {
+		var running = await ready.Task.WaitAsync(ct).ConfigureAwait(false);
+		return await running.TakeAsync(request, ct).ConfigureAwait(false);
+	},
+	LinuxApp.Log);
+
+// Before any GTK or graphics setup, which a launch that hands itself to the running app never needs. Blocking, not
+// awaited: an async entry point resumes on the thread pool, and gtk_init, the web view and the main loop must run
+// on the process main thread.
+var role = SingleInstance.EnterAsync(
+	instance,
+	() => InstanceClient.OfferAsync(WeaviePaths.Root, instanceName, launch.Paths, CancellationToken.None),
+	quitLimit: TimeSpan.FromSeconds(30),
+	CancellationToken.None).GetAwaiter().GetResult();
+if (role == LaunchRole.HandedOver) {
 	return 0;
+}
+
+if (role == LaunchRole.Unanswered) {
+	Gtk.gtk_init();
+	Alert.ShowAndWait(
+		"Weavie is already running, but it isn't answering",
+		"Quit it or wait until it answers, then open Weavie again.");
+	return 1;
 }
 
 LinuxGraphicsCompatibility.Apply();
@@ -24,31 +43,18 @@ GLib.g_set_prgname(LinuxDesktopIdentity.AppId);
 LinuxDesktopIdentity.EnsureInstalled();
 Gtk.gtk_init();
 DisplaySync.TrackMonitors();
-
-const string missingAudioSink =
-	"Weavie may freeze or crash because GStreamer's 'autoaudiosink' element is missing. "
-	+ "Install GStreamer Good Plug-ins, then restart Weavie.\n\n"
-	+ "Debian/Ubuntu: gstreamer1.0-plugins-good\nFedora: gstreamer1-plugins-good\nArch: gst-plugins-good";
 if (!GStreamer.HasAutoAudioSink()) {
-	IntPtr dialog = Gtk.gtk_alert_dialog_new(IntPtr.Zero);
-	Gtk.gtk_alert_dialog_set_message(dialog, "Missing Audio Plugin");
-	Gtk.gtk_alert_dialog_set_detail(dialog, missingAudioSink);
-	Gtk.gtk_alert_dialog_set_modal(dialog, true);
-	_ = MainLoopWait.For(
-		callback => Gtk.gtk_alert_dialog_choose(dialog, IntPtr.Zero, IntPtr.Zero, callback, IntPtr.Zero),
-		result => {
-			int button = Gtk.gtk_alert_dialog_choose_finish(dialog, result, out IntPtr error);
-			GLib.g_clear_error(ref error);
-			return button;
-		});
-	GLib.g_object_unref(dialog);
+	Alert.ShowAndWait(
+		"Missing Audio Plugin",
+		"Weavie may freeze or crash because GStreamer's 'autoaudiosink' element is missing. "
+		+ "Install GStreamer Good Plug-ins, then restart Weavie.\n\n"
+		+ "Debian/Ubuntu: gstreamer1.0-plugins-good\nFedora: gstreamer1-plugins-good\nArch: gst-plugins-good");
 }
 
-var host = new WorkspaceHost();
-using var lifetime = new PosixApplicationLifetime(
-	new DelegateUiDispatcher(GtkMain.Invoke), ((IShellMenuActions)host).Quit);
-host.SetLaunchPaths(launch.Paths);
-host.Start();
+var app = new LinuxApp(instance);
+using var lifetime = new PosixApplicationLifetime(LinuxApp.Ui, app.Quit);
+app.Start(launch.Paths);
+ready.SetResult(app);
 GtkMain.Run();
-host.Shutdown();
+app.Shutdown();
 return 0;

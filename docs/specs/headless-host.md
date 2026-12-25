@@ -70,7 +70,7 @@ hosts. Headless supplies only the binding, token policy, WebSocket bridge endpoi
 
 `src/Weavie.Headless` (`net10.0`, no UI framework) reuses the host-agnostic pieces in `Weavie.Hosting`
 (keyed on `IHostBridge`: `TerminalController`, `FileOpener`, `McpDiffPresenter`) plus `Weavie.Core`,
-exactly as the native shells do. It is the platform-agnostic `WorkspaceHost` / `AppDelegate` with the
+exactly as the native shells do. It is the platform-agnostic `LinuxApp` / `AppDelegate` with the
 native window, geometry, and main-thread marshaling stripped out. Three files:
 
 - **`WebSocketHostBridge : IHostBridge`** — the adapter. `PostToWeb(json)` funnels through a single

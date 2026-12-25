@@ -9,11 +9,12 @@ using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Web;
 
+const string InstanceApp = "headless";
 var launch = LaunchArguments.Parse(args);
 // A launch that only hands paths to the running host exits without building a Core graph — the same
 // handover the GUI hosts perform, so the harness exercises the real path.
 if (launch.Paths.Count > 0
-	&& (await InstanceClient.OfferAsync(WeaviePaths.Root, launch.Paths, CancellationToken.None)).Accepted) {
+	&& await InstanceClient.OfferAsync(WeaviePaths.Root, InstanceApp, launch.Paths, CancellationToken.None) is { Accepted: true }) {
 	return 0;
 }
 
@@ -59,16 +60,16 @@ await using var core = new HostCore(
 	bridge);
 
 await core.StartAsync().ConfigureAwait(false);
-// Only a host serving this machine's own desktop claims the open-with endpoint. A remote worker serves a
-// browser somewhere else, and claiming it there swallows every "Open With" on the machine running the
-// worker: the desktop launch hands its file to a window nobody is looking at, then exits without one.
+// Only a host whose page is on this machine takes paths from a second launch. A remote worker serves a browser
+// somewhere else, so the path would open where nobody on this machine is looking.
 await using var instances = new InstanceServer(
 	WeaviePaths.Root,
-	request => DesktopHandoff.Offer(
+	InstanceApp,
+	(request, _) => Task.FromResult(DesktopHandoff.Offer(
 		request.Paths,
 		core.HomeFolder,
 		DesktopHandoff.GitToplevel,
-		core.RequestOpenPath),
+		core.RequestOpenPath)),
 	message => Console.Error.WriteLine($"[weavie-headless] {message}"));
 if (transport is HostTransport.Local) {
 	instances.TryStart();

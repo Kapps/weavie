@@ -8,15 +8,14 @@ namespace Weavie.Linux;
 // The window's own title bar: client-side decorations with no visible GTK header, so the page's bar is the only
 // one. The page draws the desktop's button layout and reports caption presses; the press is paired with the native
 // one recorded here and run as the desktop's title-bar gesture.
-internal sealed partial class WorkspaceHost {
+internal abstract partial class WebWindow {
 	private readonly CaptionGesture _caption = new();
 	private IntPtr _lastPress;
 	private double _pressX;
 	private double _pressY;
 	private WindowChrome _chrome = WindowChrome.NativeFrame;
 	private Action? _chromeChanged;
-	private LegacyEventCallback? _onPointerEvent;
-	private PropertyNotifyCallback? _onLayoutChanged;
+	private ulong _layoutHandler;
 
 	WindowChrome IShellWindow.Chrome => _chrome;
 
@@ -51,21 +50,33 @@ internal sealed partial class WorkspaceHost {
 		Gtk.gtk_widget_set_visible(titlebar, false);
 		Gtk.gtk_window_set_titlebar(_window, titlebar);
 
-		_onPointerEvent = OnPointerEvent;
+		LegacyEventCallback onPointerEvent = OnPointerEvent;
 		IntPtr controller = Gtk.gtk_event_controller_legacy_new();
 		Gtk.gtk_event_controller_set_propagation_phase(controller, Gtk.PhaseCapture);
-		_ = GLib.g_signal_connect_data(
-			controller, "event", Marshal.GetFunctionPointerForDelegate(_onPointerEvent), IntPtr.Zero, IntPtr.Zero, 0);
+		_ = GLib.Connect(controller, "event", onPointerEvent, Marshal.GetFunctionPointerForDelegate(onPointerEvent));
 		Gtk.gtk_widget_add_controller(_window, controller);
 
-		_onLayoutChanged = (_, _, _) => {
+		PropertyNotifyCallback onLayoutChanged = (_, _, _) => {
 			_chrome = Describe();
 			_chromeChanged?.Invoke();
 		};
-		_ = GLib.g_signal_connect_data(
+		_layoutHandler = GLib.Connect(
 			Gtk.gtk_settings_get_default(), "notify::gtk-decoration-layout",
-			Marshal.GetFunctionPointerForDelegate(_onLayoutChanged), IntPtr.Zero, IntPtr.Zero, 0);
+			onLayoutChanged, Marshal.GetFunctionPointerForDelegate(onLayoutChanged));
 		_chrome = Describe();
+	}
+
+	// The desktop's settings outlive the window.
+	private void DetachChrome() {
+		GLib.g_signal_handler_disconnect(Gtk.gtk_settings_get_default(), _layoutHandler);
+		ReleaseLastPress();
+	}
+
+	private void ReleaseLastPress() {
+		if (_lastPress != IntPtr.Zero) {
+			Gdk.gdk_event_unref(_lastPress);
+			_lastPress = IntPtr.Zero;
+		}
 	}
 
 	private static WindowChrome Describe() => new(
@@ -77,10 +88,7 @@ internal sealed partial class WorkspaceHost {
 	private int OnPointerEvent(IntPtr controller, IntPtr gdkEvent, IntPtr userData) {
 		switch (Gdk.gdk_event_get_event_type(gdkEvent)) {
 			case Gdk.ButtonPress:
-				if (_lastPress != IntPtr.Zero) {
-					Gdk.gdk_event_unref(_lastPress);
-				}
-
+				ReleaseLastPress();
 				_lastPress = Gdk.gdk_event_ref(gdkEvent);
 				_ = Gdk.gdk_event_get_position(gdkEvent, out _pressX, out _pressY);
 				_caption.NativePress(Gdk.gdk_button_event_get_button(gdkEvent));

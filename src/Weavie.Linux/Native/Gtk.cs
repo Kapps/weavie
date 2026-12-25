@@ -110,9 +110,20 @@ internal static partial class Gtk {
 	[return: MarshalAs(UnmanagedType.Bool)]
 	internal static partial bool gtk_widget_grab_focus(IntPtr widget);
 
-	/// <summary>Creates an alert with no formatted message; <see cref="gtk_alert_dialog_set_message"/> supplies the text.</summary>
 	[LibraryImport(Lib)]
-	internal static partial IntPtr gtk_alert_dialog_new(IntPtr format);
+	[return: MarshalAs(UnmanagedType.Bool)]
+	internal static partial bool gtk_widget_get_visible(IntPtr widget);
+
+	[LibraryImport(Lib)]
+	internal static partial IntPtr gtk_window_group_new();
+
+	/// <summary>Moves the window into <paramref name="group"/>, which then lives as long as the window does.</summary>
+	[LibraryImport(Lib)]
+	internal static partial void gtk_window_group_add_window(IntPtr group, IntPtr window);
+
+	/// <summary>Creates an alert whose message is a printf <paramref name="format"/>, which must not be NULL.</summary>
+	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+	internal static partial IntPtr gtk_alert_dialog_new(string format);
 
 	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial void gtk_alert_dialog_set_message(IntPtr dialog, string message);
@@ -122,6 +133,9 @@ internal static partial class Gtk {
 
 	[LibraryImport(Lib)]
 	internal static partial void gtk_alert_dialog_set_modal(IntPtr dialog, [MarshalAs(UnmanagedType.Bool)] bool modal);
+
+	[LibraryImport(Lib)]
+	internal static partial void gtk_alert_dialog_show(IntPtr dialog, IntPtr parent);
 
 	[LibraryImport(Lib)]
 	internal static partial void gtk_alert_dialog_choose(

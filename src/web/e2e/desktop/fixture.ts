@@ -1,14 +1,21 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { finished } from "node:stream/promises";
+import { promisify } from "node:util";
 import { test as base, expect } from "@playwright/test";
 import { makeTempDir, removeTempDir } from "../harness/temp-root";
 import { killProcessTree, prepareFake } from "../harness/weavie-host";
 
-type Desktop = { workspace: string; pid: number; exited: Promise<never> };
+type Desktop = {
+  workspace: string;
+  pid: number;
+  exited: Promise<never>;
+  /** Starts the app again with these paths, as a file manager does; rejects unless that launch exits cleanly. */
+  launch: (...paths: string[]) => Promise<unknown>;
+};
 type DesktopApp = { bundle: string; exe: string; assets: string; documents: Map<string, string> };
 const mac = process.platform === "darwin";
 export const test = base.extend<
@@ -99,18 +106,20 @@ export const test = base.extend<
         if (mac) execFileSync("codesign", [...signing, desktopApp.bundle]);
         const recents = { version: 1, recents: [`${fake.workspace}.missing`, fake.workspace] };
         await writeFile(join(fake.home, ".weavie", "recents.json"), JSON.stringify(recents));
-        proc = spawn(desktopApp.exe, [], {
+        const options = {
           cwd: fake.workspace,
           env: { ...process.env, ...fake.env, WEAVIE_WORKSPACE: `${fake.workspace}.missing` },
-          stdio: ["ignore", "pipe", "pipe"],
-        });
+        };
+        proc = spawn(desktopApp.exe, [], { ...options, stdio: ["ignore", "pipe", "pipe"] });
         for (const stream of [proc.stdout, proc.stderr]) stream?.pipe(log, { end: false });
         const exited = once(proc, "exit").then(([code, signal]): never => {
           throw new Error(`Desktop exited (${code ?? signal}); see desktop.log`);
         });
         void exited.catch(() => {});
         if (proc.pid === undefined) throw new Error("Desktop process failed to start");
-        return { workspace: fake.workspace, pid: proc.pid, exited };
+        const launch = (...paths: string[]) =>
+          promisify(execFile)(desktopApp.exe, paths, { ...options, timeout: 20_000 });
+        return { workspace: fake.workspace, pid: proc.pid, exited, launch };
       };
       await use((driver) => {
         if (launch) throw new Error("A desktop fixture owns one application process");

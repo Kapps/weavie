@@ -3,9 +3,8 @@ using Weavie.Core.Git;
 namespace Weavie.Hosting.Desktop;
 
 /// <summary>
-/// The one policy every host applies to a handover, so a decline is decided the same way everywhere. A host
-/// shows one workspace, so a handover is taken only when every path belongs to it; otherwise the caller is told
-/// which workspace to boot and opens its own window.
+/// What a host that shows one workspace (the headless one) does with a handover: it is taken only when every path
+/// belongs to that workspace; otherwise the caller is told which one to boot.
 /// </summary>
 public static class DesktopHandoff {
 	/// <summary>

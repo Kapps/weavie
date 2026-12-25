@@ -13,7 +13,7 @@ public sealed class InstanceServer : IAsyncDisposable {
 	private const int MaxInstances = 4;
 
 	private readonly string _pipeName;
-	private readonly Func<HandoffRequest, HandoffReply> _handle;
+	private readonly Func<HandoffRequest, CancellationToken, Task<HandoffReply>> _handle;
 	private readonly Action<string> _log;
 	private readonly Func<string, NamedPipeServerStream> _openListener;
 	private readonly string _lockPath;
@@ -21,46 +21,58 @@ public sealed class InstanceServer : IAsyncDisposable {
 	private FileStream? _ownership;
 	private Task? _acceptLoop;
 
-	/// <summary>Serves handovers on the pipe for <paramref name="weavieRoot"/>.</summary>
+	/// <summary>Serves handovers to <paramref name="app"/> in <paramref name="weavieRoot"/>.</summary>
 	/// <param name="weavieRoot">The Weavie root the pipe name derives from.</param>
-	/// <param name="handle">Decides what happens to the handed-over paths; runs off the UI thread.</param>
+	/// <param name="app">Which of the apps that share the root this is.</param>
+	/// <param name="handle">Decides what happens to the handed-over paths; runs off the UI thread, and is canceled on dispose.</param>
 	/// <param name="log">Diagnostic log sink.</param>
-	public InstanceServer(string weavieRoot, Func<HandoffRequest, HandoffReply> handle, Action<string> log)
-		: this(weavieRoot, handle, log, OpenListener) { }
+	public InstanceServer(
+		string weavieRoot,
+		string app,
+		Func<HandoffRequest, CancellationToken, Task<HandoffReply>> handle,
+		Action<string> log)
+		: this(weavieRoot, app, handle, log, OpenListener) { }
 
 	internal InstanceServer(
 		string weavieRoot,
-		Func<HandoffRequest, HandoffReply> handle,
+		string app,
+		Func<HandoffRequest, CancellationToken, Task<HandoffReply>> handle,
 		Action<string> log,
 		Func<string, NamedPipeServerStream> openListener) {
 		ArgumentException.ThrowIfNullOrEmpty(weavieRoot);
 		ArgumentNullException.ThrowIfNull(handle);
 		ArgumentNullException.ThrowIfNull(log);
 		ArgumentNullException.ThrowIfNull(openListener);
-		_pipeName = InstanceProtocol.PipeName(weavieRoot);
+		_pipeName = InstanceProtocol.PipeName(weavieRoot, app);
 		_lockPath = Path.Combine(weavieRoot, $"{_pipeName}.owner");
 		_handle = handle;
 		_log = log;
 		_openListener = openListener;
 	}
 
+	/// <summary>Whether the last <see cref="TryStart"/> failed because another process already serves handovers.</summary>
+	public bool HeldElsewhere { get; private set; }
+
 	/// <summary>
-	/// Becomes the instance that serves handovers, or returns false when another process already is. Binding
-	/// alone cannot decide that: a second bind of the same name takes the endpoint over on Unix, leaving the
-	/// first window listening where no caller reaches it. Call once.
+	/// Becomes the instance that serves handovers, or returns false when another process already is
+	/// (<see cref="HeldElsewhere"/>) or the endpoint can't be opened. Binding alone cannot decide that: a second bind of the
+	/// same name takes the endpoint over on Unix, leaving the first one listening where no caller reaches it. May be
+	/// called again after it returns false.
 	/// </summary>
 	public bool TryStart() {
 		if (_acceptLoop is not null) {
 			throw new InvalidOperationException("The instance server is already started.");
 		}
 
+		HeldElsewhere = false;
 		try {
 			Directory.CreateDirectory(Path.GetDirectoryName(_lockPath)!);
-			_ownership = new FileStream(
-				_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-		} catch (IOException) {
+			// The file stays behind: deleting it could leave one process holding the old file and another a new one.
+			_ownership = new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+		} catch (IOException ex) when (FileLock.IsHeldElsewhere(ex)) {
+			HeldElsewhere = true;
 			return false;
-		} catch (UnauthorizedAccessException ex) {
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			_log($"Could not claim the open-with endpoint: {ex.Message}");
 			return false;
 		}
@@ -133,12 +145,12 @@ public sealed class InstanceServer : IAsyncDisposable {
 		HandoffReply reply;
 		try {
 			reply = InstanceProtocol.DecodeRequest(payload) is { } request
-				? _handle(request)
+				? await _handle(request, ct).ConfigureAwait(false)
 				: new HandoffReply(false, string.Empty);
 		} catch (Exception ex) {
-			// Always answer: an unanswered caller silently boots a second app.
-			_log($"Open-with handover was refused: {ex.Message}");
-			reply = new HandoffReply(false, string.Empty);
+			// Hanging up at once tells the caller there is no answer; a decline would mean something else.
+			_log($"Open-with handover failed: {ex.Message}");
+			return;
 		}
 
 		await HookProtocol.WriteFramedAsync(server, InstanceProtocol.EncodeReply(reply), ct).ConfigureAwait(false);

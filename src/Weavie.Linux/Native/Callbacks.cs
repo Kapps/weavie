@@ -14,9 +14,9 @@ internal delegate int GSourceFunc(IntPtr userData);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal delegate void GDestroyNotify(IntPtr data);
 
-/// <summary>GTK <c>GCallback</c> for a widget signal with no extra args (e.g. <c>destroy</c>).</summary>
+/// <summary>GTK <c>close-request</c> handler: <c>(window, userData)</c>, true to keep the window.</summary>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void WidgetCallback(IntPtr widget, IntPtr userData);
+internal delegate int CloseRequestCallback(IntPtr window, IntPtr userData);
 
 /// <summary>GTK legacy controller <c>event</c> handler: <c>(controller, GdkEvent*, userData)</c>, true to stop the event.</summary>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

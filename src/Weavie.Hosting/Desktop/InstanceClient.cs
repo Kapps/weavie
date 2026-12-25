@@ -6,12 +6,12 @@ namespace Weavie.Hosting.Desktop;
 /// <summary>Hands the paths a launch was given to an already-running instance, when there is one.</summary>
 public static class InstanceClient {
 	/// <summary>
-	/// Offers <paramref name="paths"/> to the instance serving <paramref name="weavieRoot"/>. Returns the
-	/// running instance's answer, or "not handled" when none is listening — which is the ordinary first launch,
-	/// so it must be fast rather than thorough.
+	/// Offers <paramref name="paths"/> to the <paramref name="app"/> serving <paramref name="weavieRoot"/>. Returns the
+	/// running instance's answer, or null when none came: nothing is listening, or it doesn't respond.
 	/// </summary>
-	public static async Task<HandoffReply> OfferAsync(
+	public static async Task<HandoffReply?> OfferAsync(
 		string weavieRoot,
+		string app,
 		IReadOnlyList<string> paths,
 		CancellationToken ct) {
 		ArgumentException.ThrowIfNullOrEmpty(weavieRoot);
@@ -24,7 +24,7 @@ public static class InstanceClient {
 		var token = deadline.Token;
 		try {
 			using var client = new NamedPipeClientStream(
-				".", InstanceProtocol.PipeName(weavieRoot), PipeDirection.InOut,
+				".", InstanceProtocol.PipeName(weavieRoot, app), PipeDirection.InOut,
 				PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 			await client.ConnectAsync(InstanceProtocol.ConnectTimeoutMs, token).ConfigureAwait(false);
 			var request = new HandoffRequest(
@@ -35,10 +35,10 @@ public static class InstanceClient {
 				.ConfigureAwait(false);
 			return await HookProtocol.ReadFramedAsync(client, token).ConfigureAwait(false) is { } reply
 				? InstanceProtocol.DecodeReply(reply)
-				: new HandoffReply(false, string.Empty);
+				: null;
 		} catch (Exception ex) when (ex is TimeoutException or IOException or OperationCanceledException
 			or UnauthorizedAccessException) {
-			return new HandoffReply(false, string.Empty);
+			return null;
 		}
 	}
 }

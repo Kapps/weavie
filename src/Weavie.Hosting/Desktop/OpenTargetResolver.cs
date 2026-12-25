@@ -15,8 +15,8 @@ public static class OpenTargetResolver {
 	/// <summary>
 	/// Resolves <paramref name="path"/> against the currently open workspace roots and the git worktree
 	/// enclosing it (<paramref name="toplevel"/>, null when there is none). A directory opens as itself. A file
-	/// prefers a workspace that already contains it, then its own repository, then any open workspace — where it
-	/// opens as an outside-repo file — and finally its own directory.
+	/// prefers the innermost workspace that already contains it, then its own repository, then the first open workspace —
+	/// where it opens as an outside-repo file — and finally its own directory.
 	/// </summary>
 	public static OpenTarget Resolve(string path, IReadOnlyList<string> openRoots, string? toplevel) {
 		ArgumentException.ThrowIfNullOrEmpty(path);
@@ -28,7 +28,7 @@ public static class OpenTargetResolver {
 
 		string directory = Path.GetDirectoryName(full)
 			?? throw new ArgumentException($"The path has no containing directory: {path}", nameof(path));
-		if (openRoots.FirstOrDefault(root => PathBoundary.Contains(root, full)) is { } containing) {
+		if (openRoots.Where(root => PathBoundary.Contains(root, full)).MaxBy(root => root.Length) is { } containing) {
 			return new OpenTarget(containing, full);
 		}
 

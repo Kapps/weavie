@@ -26,6 +26,17 @@ public sealed class OpenTargetResolverTests : IDisposable {
 	}
 
 	[Fact]
+	public void FileInsideNestedOpenWorkspaces_OpensInTheInnermost() {
+		string repo = _root.Combine("repo");
+		string nested = Path.Combine(repo, "src");
+		string file = Path.Combine(nested, "a.ts");
+
+		var target = OpenTargetResolver.Resolve(file, [repo, nested], toplevel: repo);
+
+		Assert.Equal(new OpenTarget(nested, file), target);
+	}
+
+	[Fact]
 	public void FileInAClosedRepository_OpensThatRepository() {
 		string repo = _root.Combine("repo");
 		string other = _root.Combine("loose");

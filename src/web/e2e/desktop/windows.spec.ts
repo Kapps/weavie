@@ -13,16 +13,19 @@ test("every folder has a window of its own until it is closed", async ({ desktop
   const asked = new Map<string, ServerResponse>();
   let opened = 0;
   let homeOpens = "";
-  const homes: string[] = [];
+  let homeStays = false;
   const server = createServer((req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     if (req.url === "/loaded") {
       res.end(String(++opened));
-      for (const load of loads.splice(0)) load();
     } else if (req.url === "/home") {
-      homes.push(homeOpens);
+      homeStays = homeOpens === "";
       res.end(homeOpens);
-    } else asked.set(req.url!, res);
+    } else {
+      asked.set(req.url!, res);
+      return;
+    }
+    for (const load of loads.splice(0)) load();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -38,7 +41,9 @@ test("every folder has a window of its own until it is closed", async ({ desktop
         const open = path => send('menu', { action: 'open-recent', path });
         if (location.pathname === '/welcome.html') {
           const path = await ask('/home');
-          return path ? open(path) : send('control', { action: 'close' });
+          if (path) open(path);
+          else if (${process.platform === "linux"}) send('control', { action: 'close' });
+          return;
         }
         const next = '/' + await ask('/loaded');
         for (;;) {
@@ -48,10 +53,11 @@ test("every folder has a window of its own until it is closed", async ({ desktop
       });
     `;
     });
-    const windows = async (count: number) => {
-      while (opened < count)
+    const until = async (done: () => boolean) => {
+      while (!done())
         await Promise.race([new Promise<void>((resolve) => loads.push(resolve)), app.exited]);
     };
+    const windows = (count: number) => until(() => opened >= count);
     const folder = (name: string) => {
       const path = join(app.workspace, "..", name);
       mkdirSync(path);
@@ -94,11 +100,12 @@ test("every folder has a window of its own until it is closed", async ({ desktop
     await answer(1, second);
     await windows(reopened);
 
-    // The last window closed shows the home screen, and closing that quits.
+    // The last window closed shows the home screen. Only on Linux does its page draw the close button, which quits.
     homeOpens = "";
     for (let window = 1; window <= reopened; window++) if (window !== 2) await answer(window, "");
-    await expect(app.exited).rejects.toThrow("Desktop exited (0)");
-    expect(homes.at(-1)).toBe("");
+    await until(() => homeStays);
+    if (process.platform === "linux")
+      await expect(app.exited).rejects.toThrow("Desktop exited (0)");
   } finally {
     server.closeAllConnections();
     server.close();

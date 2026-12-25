@@ -336,7 +336,7 @@ with `WindowControls` on each side and the two caption handlers. `welcome/index.
 
 New partial `WebWindow.Chrome.cs`; `WebWindow`, the base of the workspace and home windows, implements `IShellWindow`.
 
-Window, in `CreateNativeWindow` before the first `gtk_window_present`:
+Window, in `AttachChrome` before the first `gtk_window_present`:
 
 ```
 titlebar = gtk_box_new(horizontal, 0); gtk_widget_set_visible(titlebar, false)

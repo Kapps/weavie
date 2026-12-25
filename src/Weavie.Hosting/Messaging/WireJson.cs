@@ -142,6 +142,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(MachineFeature.MachineFolder))]
 [JsonSerializable(typeof(MachineFeature.MachineClone))]
 [JsonSerializable(typeof(MachineFeature.FoldersRequest))]
+[JsonSerializable(typeof(MachineFeature.ConnectRequest))]
 [JsonSerializable(typeof(MachineFeature.MachineConnection))]
 [JsonSerializable(typeof(MachineWorkspace))]
 [JsonSerializable(typeof(IReadOnlyList<MachineWorkspace>))]

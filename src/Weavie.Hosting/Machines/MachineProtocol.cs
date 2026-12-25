@@ -27,7 +27,7 @@ public static class MachineApi {
 	/// <summary>Lists the workspaces known on the machine, most recent first.</summary>
 	public const string Workspaces = "/workspaces";
 
-	/// <summary>Finds the workspace of a repo (<c>?origin=</c>) or folder (<c>?folder=</c>) opened before, starting it; no content when there is none.</summary>
+	/// <summary>Finds the workspace of a repo (<c>?origin=</c>) opened before, <c>?folder=</c> first when given, starting it; no content when there is none.</summary>
 	public const string Find = "/workspaces/find";
 
 	/// <summary>Opens a folder.</summary>

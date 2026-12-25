@@ -21,7 +21,8 @@ public enum TlsMode {
 
 /// <summary>
 /// Resolved configuration for the runner daemon (CLI args, then environment, then defaults). Its secrets come only
-/// from the credential store: every account on the machine can read a process's arguments.
+/// from the credential store: every account on the machine can read a process's arguments, and its children inherit
+/// its environment.
 /// </summary>
 public sealed partial record RunnerOptions {
 	/// <summary>The credential id of <see cref="RunnerToken"/>.</summary>
@@ -71,9 +72,15 @@ public sealed partial record RunnerOptions {
 	/// </summary>
 	public static (RunnerOptions? Options, string? Error) Resolve(string[] args, FileCredentialStore credentials) {
 		ArgumentNullException.ThrowIfNull(credentials);
-		foreach (var (flag, id) in new[] { ("--token", RunnerCredential), ("--github-token", GitHubCredential) }) {
+		foreach (var (id, flag, variable) in new[] {
+			(RunnerCredential, "--token", "WEAVIE_RUNNER_TOKEN"),
+			(GitHubCredential, "--github-token", "WEAVIE_RUNNER_GITHUB_TOKEN"),
+		}) {
 			if (args.Any(arg => arg == flag || arg.StartsWith(flag + "=", StringComparison.Ordinal))) {
 				return (null, $"{flag} shows its value to every account on this machine. Put it in {credentials.PathFor(id)} and start again without {flag}.");
+			}
+			if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variable))) {
+				return (null, $"{variable} passes its value on to every agent and shell. Put it in {credentials.PathFor(id)} and start again without {variable}.");
 			}
 		}
 

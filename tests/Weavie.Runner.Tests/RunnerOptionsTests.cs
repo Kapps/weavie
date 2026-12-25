@@ -151,6 +151,22 @@ public sealed class RunnerOptionsTests : IDisposable {
 		Assert.DoesNotContain("secret", error);
 	}
 
+	[Theory]
+	[InlineData("runner.key", "WEAVIE_RUNNER_TOKEN")]
+	[InlineData("runner-github.key", "WEAVIE_RUNNER_GITHUB_TOKEN")]
+	public void A_secret_in_the_environment_stops_the_start(string file, string variable) {
+		Environment.SetEnvironmentVariable(variable, "secret");
+		try {
+			var (options, error) = Resolve(Args());
+
+			Assert.Null(options);
+			Assert.Contains(_dir.Combine("credentials", file), error);
+			Assert.DoesNotContain("secret", error);
+		} finally {
+			Environment.SetEnvironmentVariable(variable, null);
+		}
+	}
+
 	[Fact]
 	public void An_empty_token_file_stops_the_start() {
 		_dir.CreateDirectory("credentials");

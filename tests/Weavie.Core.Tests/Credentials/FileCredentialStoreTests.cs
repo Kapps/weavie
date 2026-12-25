@@ -37,6 +37,18 @@ public sealed class FileCredentialStoreTests : IDisposable {
 		}
 	}
 
+	// A secret on a read-only mount can't have its mode set.
+	[Fact]
+	public void SecretOnlyItsOwnerCanReadKeepsItsMode() {
+		if (OperatingSystem.IsWindows()) return;
+		string path = Path.Combine(_dir.CreateDirectory("credentials"), "notion.key");
+		File.WriteAllText(path, "ntn_x");
+		File.SetUnixFileMode(path, UnixFileMode.UserRead);
+
+		Assert.Equal("ntn_x", _store.Read("notion")?.Reveal());
+		Assert.Equal(UnixFileMode.UserRead, File.GetUnixFileMode(path));
+	}
+
 	[Fact]
 	public void SavedSecretIsOwnerOnly() {
 		_store.Save("notion", new CredentialSecret("ntn_x"));

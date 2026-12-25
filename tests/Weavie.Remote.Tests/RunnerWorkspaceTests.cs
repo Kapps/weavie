@@ -11,9 +11,11 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 	private const string Origin = "https://github.com/example/game.git";
 	private readonly TempDirectory _machine = new("weavie-machine");
 	private readonly int _port = Hosts.FreePort();
+	// Its own, so finding it in a process's arguments means this runner put it there.
+	private readonly string _token = Guid.NewGuid().ToString("N");
 	private HostHandle _host = null!;
 
-	private RunnerClient Runner => new(new RemoteAgent("devbox", _host.BaseUrl, Tokens.Correct));
+	private RunnerClient Runner => new(new RemoteAgent("devbox", _host.BaseUrl, _token));
 
 	public async Task InitializeAsync() => _host = await StartAsync();
 
@@ -76,7 +78,7 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 		var game = await Runner.OpenAsync(Repo("game", null), CancellationToken.None);
 		var infra = await Runner.OpenAsync(Repo("infra", null), CancellationToken.None);
 		using var phone = new Browser(_host.BaseUrl);
-		await phone.SignInAsync();
+		await phone.SignInAsync(_token);
 
 		Assert.Equal(infra.Path, (await phone.OpenAsync("/")).Path);
 		Assert.Equal(game.Path, (await phone.OpenAsync(game.Path)).Path);
@@ -110,11 +112,11 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 
 		Assert.Contains(processes, line => line.Contains($"--port {_port}", StringComparison.Ordinal));
 		Assert.Contains(processes, line => line.Contains($"--workspace {game.Folder}", StringComparison.Ordinal));
-		Assert.DoesNotContain(processes, line => line.Contains(Tokens.Correct, StringComparison.Ordinal));
+		Assert.DoesNotContain(processes, line => line.Contains(_token, StringComparison.Ordinal));
 		Assert.DoesNotContain(processes, line => line.Contains(game.Token, StringComparison.Ordinal));
 	}
 
-	private Task<HostHandle> StartAsync() => RunnerFixture.StartRunnerAsync(_machine.Combine(".weavie"), _port);
+	private Task<HostHandle> StartAsync() => RunnerFixture.StartRunnerAsync(_machine.Combine(".weavie"), _port, _token);
 
 	private string Repo(string name, string? origin) {
 		string path = _machine.CreateDirectory(name);

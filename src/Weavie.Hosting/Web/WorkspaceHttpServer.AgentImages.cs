@@ -52,7 +52,7 @@ public sealed partial class WorkspaceHttpServer {
 	private bool AllowSessionResourceOrigin(HttpContext context) {
 		if (_authentication.TransportTokenMatches(context)) {
 			context.Response.Headers.AccessControlAllowOrigin = "*";
-		} else if (context.Request.Headers.Origin.Count > 0 && !_authentication.CookieWebSocketOriginMatches(context)) {
+		} else if (context.Request.Headers.Origin.Count > 0 && !PersistentTokenCookie.OriginMatches(context)) {
 			context.Response.StatusCode = StatusCodes.Status403Forbidden;
 			return false;
 		}

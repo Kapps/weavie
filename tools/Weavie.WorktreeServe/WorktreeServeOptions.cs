@@ -36,7 +36,7 @@ internal sealed record WorktreeServeOptions(string? Workspace, int HttpsPort, st
 					if (!int.TryParse(value, out int parsed) || parsed is < 1 or > 65535) {
 						return (null, $"invalid HTTPS port '{value}'.");
 					}
-					if (parsed is 443 or 8443) {
+					if (parsed == 443) {
 						return (null, $"HTTPS port {parsed} is reserved for Weavie Runner.");
 					}
 					httpsPort = parsed;

@@ -1,3 +1,5 @@
+using Weavie.Core.Workspaces;
+
 namespace Weavie.Core.Shell;
 
 /// <summary>The native application/workspace actions exposed by a web-rendered File menu.</summary>
@@ -11,8 +13,8 @@ public interface IShellMenuActions {
 	/// <summary>Shows the native folder picker and opens the selected workspace.</summary>
 	void ShowOpenFolderPicker();
 
-	/// <summary>Opens the workspace at <paramref name="path"/>.</summary>
-	void OpenWorkspace(string path);
+	/// <summary>Shows <paramref name="workspace"/>: the window that has it open, or a new one.</summary>
+	void OpenWorkspace(Workspace workspace);
 }
 
 /// <summary>Explicit menu-action implementation for hosts that render no web application menu.</summary>
@@ -32,5 +34,5 @@ public sealed class NoopShellMenuActions : IShellMenuActions {
 	public void ShowOpenFolderPicker() { }
 
 	/// <inheritdoc/>
-	public void OpenWorkspace(string path) { }
+	public void OpenWorkspace(Workspace workspace) { }
 }

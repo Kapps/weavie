@@ -208,12 +208,11 @@ public sealed class SessionAgentControlsTests : IDisposable {
 	[Fact]
 	public void AFailedSaveLeavesThePreviousStarAndPermissionsIntact() {
 		string path = _dir.Combine("roles.json");
-		var store = new WorkflowRoleStore(new LocalFileSystem(), path);
 		var setup = new AgentModelSetup("beta", new Dictionary<string, string>(), "Beta");
-		store.SetStart("fake", 0, null, new(setup, new Dictionary<string, AgentControlDefault> { ["mode"] = new("default", true) }));
+		new WorkflowRoleStore(new LocalFileSystem(), path)
+			.SetStart("fake", 0, null, new(setup, new Dictionary<string, AgentControlDefault> { ["mode"] = new("default", true) }));
+		var store = new WorkflowRoleStore(new AtomicWriteFailureFileSystem(new LocalFileSystem()), path);
 		var snapshot = store.Snapshot("fake");
-		File.Move(path, path + ".saved");
-		Directory.CreateDirectory(path);
 		Assert.Throws<WorkflowException>(() => store.SetStart("fake", snapshot.Revision, null, AgentStartSettings.Empty));
 		var after = store.Snapshot("fake");
 		Assert.Equal(snapshot.Revision, after.Revision);

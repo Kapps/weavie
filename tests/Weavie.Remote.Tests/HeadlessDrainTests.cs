@@ -17,7 +17,7 @@ public sealed class HeadlessDrainTests {
 			port,
 			readyMarker: "open  http://",
 			timeout: TimeSpan.FromSeconds(60),
-			ownTemp: false);
+			runnerRoot: null);
 
 		using var http = new HttpClient();
 		using var response = await http.PostAsync($"{host.BaseUrl}/control/drain?token={Tokens.Correct}", content: null);

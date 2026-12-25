@@ -283,6 +283,7 @@ export const CommandIds = {
   runTestsInFile: "weavie.tests.runFile",
   runTestAtCursor: "weavie.tests.runAtCursor",
   openFolder: "weavie.workspace.openFolder",
+  openRemoteFolder: "weavie.workspace.openRemoteFolder",
   openRecentWorkspace: "weavie.workspace.openRecent",
   closeWindow: "weavie.window.close",
   exit: "weavie.window.exit",

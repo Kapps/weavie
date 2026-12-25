@@ -4,28 +4,7 @@ using Xunit;
 
 namespace Weavie.Runner.Tests;
 
-public sealed class ControlApiTests {
-	[Fact]
-	public void Worker_handoff_accepts_a_clean_url_on_the_runner_hostname() {
-		Assert.True(ControlApi.TryGetWorkerUri(
-			new HostString("remdeb.tail7a14e8.ts.net"),
-			"https://remdeb.tail7a14e8.ts.net:8443/index.html",
-			out var workerUri));
-		Assert.Equal(8443, workerUri.Port);
-	}
-
-	[Theory]
-	[InlineData("https://other.tail7a14e8.ts.net:8443/index.html")]
-	[InlineData("https://remdeb.tail7a14e8.ts.net:8443/index.html?token=secret")]
-	[InlineData("https://remdeb.tail7a14e8.ts.net:8443/index.html#secret")]
-	[InlineData("https://secret@remdeb.tail7a14e8.ts.net:8443/index.html")]
-	public void Worker_handoff_rejects_urls_that_cannot_safely_receive_the_cookie(string workerUrl) {
-		Assert.False(ControlApi.TryGetWorkerUri(
-			new HostString("remdeb.tail7a14e8.ts.net"),
-			workerUrl,
-			out _));
-	}
-
+public sealed class BrowserEntryTests {
 	[Theory]
 	[InlineData("idle", false, false)]
 	[InlineData("updating", false, false)]
@@ -37,7 +16,7 @@ public sealed class ControlApiTests {
 		string phase,
 		bool runnerBehind,
 		bool expected) {
-		Assert.Equal(expected, ControlApi.UpdateRequiresAttention(new UpdateStatus {
+		Assert.Equal(expected, BrowserEntry.UpdateRequiresAttention(new UpdateStatus {
 			Enabled = true,
 			RunnerBuild = "123",
 			Phase = phase,
@@ -46,13 +25,13 @@ public sealed class ControlApiTests {
 	}
 
 	[Fact]
-	public async Task Attention_page_offers_the_clean_worker_path() {
+	public async Task Attention_page_offers_the_workspace_path() {
 		var context = new DefaultHttpContext();
 		context.Response.Body = new MemoryStream();
 		await RunnerStatusPage.WriteAttentionAsync(
 			context,
 			"/workspace",
-			"https://remdeb.tail7a14e8.ts.net:8443/index.html",
+			"/w/0123/",
 			new UpdateStatus {
 				Enabled = true,
 				RunnerBuild = "123",
@@ -63,10 +42,21 @@ public sealed class ControlApiTests {
 		using var reader = new StreamReader(context.Response.Body, Encoding.UTF8);
 		string html = await reader.ReadToEndAsync();
 
-		Assert.Contains("href=\"https://remdeb.tail7a14e8.ts.net:8443/index.html\"", html);
+		Assert.Contains("href=\"/w/0123/\"", html);
 		Assert.DoesNotContain("?token=", html, StringComparison.OrdinalIgnoreCase);
 		Assert.DoesNotContain("http-equiv=\"refresh\"", html);
 		Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
 		Assert.Equal("no-store", context.Response.Headers.CacheControl);
+	}
+
+	[Fact]
+	public async Task A_workspace_that_fails_leaves_a_way_to_the_others() {
+		var context = new DefaultHttpContext();
+		context.Response.Body = new MemoryStream();
+		await RunnerStatusPage.WriteFailedAsync(context, "broken", [("weavie", "/w/0123/")], UpdatePoller.Disabled());
+		context.Response.Body.Position = 0;
+		using var reader = new StreamReader(context.Response.Body, Encoding.UTF8);
+
+		Assert.Contains("<a href=\"/w/0123/\">weavie</a>", await reader.ReadToEndAsync());
 	}
 }

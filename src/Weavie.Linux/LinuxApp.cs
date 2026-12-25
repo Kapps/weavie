@@ -38,7 +38,8 @@ internal sealed partial class LinuxApp {
 		// An updated copy that replaces this process has to find the app unclaimed.
 		Services = HostServices.CreateDefault(
 			new FileCredentialStore(WeaviePaths.CredentialsDir),
-			settings => DesktopUpdater.ForThisApp(settings, ReleaseInstance));
+			settings => DesktopUpdater.ForThisApp(settings, ReleaseInstance),
+			runner: null);
 		_scheme.Register(WebKit.webkit_web_context_get_default());
 		_hotkeys = new ApplicationHotkeys(
 			Services.CommandRegistry,
@@ -109,14 +110,22 @@ internal sealed partial class LinuxApp {
 
 	/// <summary>Reports a workspace that could not start, and closes its window.</summary>
 	internal void ReportLoadFailure(WorkspaceWindow window, Exception failure) {
-		Log($"[weavie] opening {window.Root} failed: {failure}");
+		Log($"[weavie] opening {window.Workspace.Label} failed: {failure}");
 		GtkMain.Invoke(() => {
 			if (_windows.Contains(window)) {
 				Close(window, home: true);
-				Tell("error", $"Couldn't open {window.Root}", failure.Message);
+				Tell("error", $"Couldn't open {window.Workspace.Label}", failure.Message);
 			}
 		});
 	}
+
+	/// <summary>Closes the windows whose workspace <paramref name="window"/> shows too, now that it knows its repo's origin.</summary>
+	internal void CloseReplaced(WorkspaceWindow window) =>
+		Ui.Post(() => {
+			foreach (var other in Workspaces.Where(other => other != window && window.Shows(other.Workspace)).ToArray()) {
+				Close(other, home: false);
+			}
+		});
 
 	/// <summary>Disposes what the windows shared, lets another process be the app, and installs a wanted update. After the main loop.</summary>
 	internal void Shutdown() {

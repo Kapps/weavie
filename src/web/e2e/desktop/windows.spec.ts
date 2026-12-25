@@ -38,7 +38,7 @@ test("every folder has a window of its own until it is closed", async ({ desktop
         const send = (name, payload) => window.__weaviePostMessage(JSON.stringify({
           scope: 'host', session: null, kind: 'event', requestId: null, feature: 'window', name, error: null, payload
         }));
-        const open = path => send('menu', { action: 'open-recent', path });
+        const open = key => send('menu', { action: 'open-recent', key });
         if (location.pathname === '/welcome.html') {
           const path = await ask('/home');
           if (path) open(path);

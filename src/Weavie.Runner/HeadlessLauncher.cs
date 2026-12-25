@@ -11,21 +11,23 @@ namespace Weavie.Runner;
 /// demand. See docs/specs/remote-sessions.md.
 /// </summary>
 public sealed class HeadlessLauncher {
+	/// <summary>Workers listen on loopback only: the runner is the one door in.</summary>
+	internal const string WorkerHost = "127.0.0.1";
+
 	private readonly Func<string> _workerPath;
-	private readonly string _workerBind;
+	private readonly Func<string> _runnerUrl;
 	private readonly Action<SupervisorLogEntry>? _log;
 
 	/// <summary>
 	/// Creates a launcher that spawns the headless build <paramref name="workerPath"/> resolves — re-read on
 	/// every spawn, so an updated <c>current</c> version takes effect on the next launch without touching the
-	/// running worker — binding each worker to <paramref name="workerBind"/> (the <see cref="ITlsFront"/>'s
-	/// worker interface — loopback when fronted).
+	/// running worker. Each worker reaches this machine's folders and other workspaces at <paramref name="runnerUrl"/>.
 	/// </summary>
-	public HeadlessLauncher(Func<string> workerPath, string workerBind, Action<SupervisorLogEntry>? log) {
+	public HeadlessLauncher(Func<string> workerPath, Func<string> runnerUrl, Action<SupervisorLogEntry>? log) {
 		ArgumentNullException.ThrowIfNull(workerPath);
-		ArgumentNullException.ThrowIfNull(workerBind);
+		ArgumentNullException.ThrowIfNull(runnerUrl);
 		_workerPath = workerPath;
-		_workerBind = workerBind;
+		_runnerUrl = runnerUrl;
 		_log = log;
 	}
 
@@ -40,12 +42,12 @@ public sealed class HeadlessLauncher {
 		OwnedProcess? current = null;
 
 		supervisor = new ProcessSupervisor(
-			name: "backend",
+			name: backend.Label,
 			start: launch => {
-				if (ShouldRepickPort(backend, _workerBind)) {
+				if (!PortIsFree(backend.Port)) {
 					int taken = backend.Port;
 					backend.Port = BackendManager.AllocatePort();
-					Log($"port {taken} is held by another listener; moving the worker to {backend.Port}");
+					Log(backend, $"port {taken} is held by another listener; moving the worker to {backend.Port}");
 				}
 
 				var process = Spawn(backend);
@@ -73,29 +75,15 @@ public sealed class HeadlessLauncher {
 		return supervisor;
 	}
 
-	private void Log(string message) =>
-		_log?.Invoke(new SupervisorLogEntry("backend", SupervisorLogLevel.Warning, message));
+	private void Log(WorkspaceBackend backend, string message) =>
+		_log?.Invoke(new SupervisorLogEntry(backend.Label, SupervisorLogLevel.Warning, message));
 
 	/// <summary>
-	/// Whether the worker's next launch needs a different port: only when something else is already listening
-	/// on it, which the worker's own bind would then fail. A pinned port is never repicked — secured/fronted
-	/// modes map it — so those launches fail loudly on the conflict instead.
+	/// Whether a worker can still bind <paramref name="port"/>. Asking the OS is what makes the repick exact: a
+	/// worker that died for its own reasons finds its port free and keeps it.
 	/// </summary>
-	internal static bool ShouldRepickPort(WorkspaceBackend backend, string workerBind) {
-		ArgumentNullException.ThrowIfNull(backend);
-		return !backend.PortIsPinned && !PortIsFree(workerBind, backend.Port);
-	}
-
-	/// <summary>
-	/// Whether <paramref name="port"/> can still be bound on <paramref name="workerBind"/>. Asking the OS is
-	/// what makes the repick exact: a worker that died for its own reasons finds its port free and keeps it.
-	/// </summary>
-	internal static bool PortIsFree(string workerBind, int port) {
-		ArgumentNullException.ThrowIfNull(workerBind);
-		// --worker-bind takes "localhost" alongside a literal address; anything else non-literal the options
-		// layer has already refused, so it throws here rather than being quietly reinterpreted.
-		var address = workerBind == "localhost" ? IPAddress.Loopback : IPAddress.Parse(workerBind);
-		var listener = new TcpListener(address, port);
+	internal static bool PortIsFree(int port) {
+		var listener = new TcpListener(IPAddress.Parse(WorkerHost), port);
 		try {
 			listener.Start();
 			return true;
@@ -108,10 +96,11 @@ public sealed class HeadlessLauncher {
 
 	internal ProcessStartInfo BuildStartInfo(WorkspaceBackend backend) {
 		string workerPath = _workerPath();
+		backend.Executable = workerPath;
 		bool isDll = workerPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
 		var info = new ProcessStartInfo {
 			FileName = isDll ? "dotnet" : workerPath,
-			WorkingDirectory = backend.WorkspaceRoot,
+			WorkingDirectory = backend.WorkspaceRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			UseShellExecute = false,
@@ -126,9 +115,13 @@ public sealed class HeadlessLauncher {
 		info.ArgumentList.Add("--port");
 		info.ArgumentList.Add(backend.Port.ToString());
 		info.ArgumentList.Add("--bind");
-		info.ArgumentList.Add(_workerBind);
-		info.ArgumentList.Add("--workspace");
-		info.ArgumentList.Add(backend.WorkspaceRoot);
+		info.ArgumentList.Add(WorkerHost);
+		if (backend.WorkspaceRoot is { } folder) {
+			info.ArgumentList.Add("--workspace");
+			info.ArgumentList.Add(folder);
+		}
+		info.ArgumentList.Add("--runner");
+		info.ArgumentList.Add(_runnerUrl());
 		info.ArgumentList.Add("--token");
 		info.ArgumentList.Add(backend.Token);
 		info.ArgumentList.Add("--spawn-contract");
@@ -139,14 +132,14 @@ public sealed class HeadlessLauncher {
 
 	private OwnedProcess Spawn(WorkspaceBackend backend) {
 		var process = OwnedProcess.Start(BuildStartInfo(backend));
-		static void Echo(string? line) {
+		string name = backend.Label;
+		void Echo(string? line) {
 			if (line is not null) {
-				Console.WriteLine($"[backend] {line}");
+				Console.WriteLine($"[{name}] {line}");
 			}
 		}
 
 		_ = process.DrainLinesAsync(Echo, Echo);
 		return process;
 	}
-
 }

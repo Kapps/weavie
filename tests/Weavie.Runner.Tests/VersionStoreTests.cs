@@ -184,13 +184,17 @@ public sealed class VersionStoreTests : IDisposable {
 	}
 
 	[Fact]
-	public void ConfirmingABuild_PrunesSupersededVersions() {
+	public void Pruning_KeepsWhatRunsAndWhatIsConfirmed() {
 		var store = VersionStore.OpenAt(_root.Path, _ => { });
 		store.Stage(new BundleManifest { BuildNumber = 100, SpawnContract = 1 }, MakeExtractedVersion(100), "sha256:aa");
 		store.MarkConfirmedGood(100);
 		store.Stage(new BundleManifest { BuildNumber = 101, SpawnContract = 1 }, MakeExtractedVersion(101), "sha256:bb");
 		store.MarkConfirmedGood(101);
 
+		store.Prune([_root.Combine("versions", "100", "worker", "Weavie.Headless.dll")]);
+		Assert.True(Directory.Exists(_root.Combine("versions", "100")));
+
+		store.Prune([]);
 		Assert.False(Directory.Exists(_root.Combine("versions", "100")));
 		Assert.True(Directory.Exists(_root.Combine("versions", "101")));
 	}

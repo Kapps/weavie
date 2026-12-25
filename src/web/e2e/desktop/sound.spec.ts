@@ -24,7 +24,7 @@ test("an attention sound plays before the user has clicked the page", async ({ d
           window.__weaviePostMessage(JSON.stringify({
             scope: 'host', session: null, kind: 'event', requestId: null,
             feature: 'window', name: 'menu', error: null,
-            payload: {action: 'open-recent', path: ${JSON.stringify(workspace)}}
+            payload: {action: 'open-recent', key: ${JSON.stringify(workspace)}}
           }));
         } else {
           const sound = '/sounds/weavie/sounds/turn-complete.wav';

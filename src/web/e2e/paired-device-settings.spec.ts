@@ -1,11 +1,12 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { submitAcpDraft } from "./harness/acp-session";
 import { runCommand } from "./harness/actions";
 import { test } from "./harness/network-fixtures";
-import { type LaunchOptions, launchHeadless } from "./harness/weavie-host";
-import { launchRunner } from "./harness/weavie-runner";
+import { type LaunchOptions, launchHeadless, signIn } from "./harness/weavie-host";
+import { launchRunner, openOnRunner } from "./harness/weavie-runner";
 
 const options: LaunchOptions = {
   fakeScript: null,
@@ -16,7 +17,16 @@ const options: LaunchOptions = {
   progressDisplay: "all",
   foldWorkflowStages: true,
   reviewScreensAhead: 2,
-  workspaceSeed: null,
+  // Both machines hold a checkout of one repo, which is how a window finds its workspace on the runner. Git answers
+  // for its origin from the checkout itself, so nothing reaches the network.
+  workspaceSeed: {
+    run: async (workspace) => {
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: workspace });
+      const origin = "https://example.invalid/game.git";
+      git("remote", "add", "origin", origin);
+      git("config", `url.${workspace}.insteadOf`, origin);
+    },
+  },
 };
 
 const settingsFile = (home: string): Promise<string> =>
@@ -38,11 +48,8 @@ test("a remote session's device state lands on the page's home and its machine s
     throw error;
   });
   try {
-    const connect = await page.request.post(home.url, {
-      form: { token: home.token },
-      maxRedirects: 0,
-    });
-    expect(connect.status()).toBe(302);
+    await openOnRunner(runner, runner.workspace);
+    await signIn(page, home);
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(home.url, { waitUntil: "domcontentloaded" });
     await expect(page.locator("#splash")).toHaveCount(0, { timeout: 40_000 });

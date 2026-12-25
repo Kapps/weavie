@@ -50,13 +50,6 @@ public sealed partial class HostCore {
 	internal sealed record LayoutResizeMessage(LayoutNode Expected, LayoutNode Root);
 
 	/// <summary>
-	/// Pushes the persisted remote-agent registry (with each runner's URL + token) so the page connects to each
-	/// agent and offers it as a New Session location. The host owns persistence; the web owns the connections.
-	/// </summary>
-	private void PushRemoteAgentsToWeb() =>
-		_messages.Host.Feature("remoteAgents").Publish("changed", WireJson.Default.RemoteAgentsChanged, new(RemoteAgentSnapshots()));
-
-	/// <summary>
 	/// Pushes the panel layout every workspace shares, and this workspace's own selection and last-used backend, so the
 	/// page restores its layout and the New Session prompt's default location. Honored only from the local backend.
 	/// </summary>
@@ -77,7 +70,7 @@ public sealed partial class HostCore {
 
 	/// <summary>Pushes the app-global recent workspace list after another window reorders or prunes it.</summary>
 	private void PushRecentWorkspacesToWeb() =>
-		_messages.Host.Feature("recentWorkspaces").Publish("changed", WireJson.Default.RecentWorkspacesChanged, new(_platform.Recents));
+		_messages.Host.Feature("recentWorkspaces").Publish("changed", WireJson.Default.RecentWorkspacesChanged, new(RecentWorkspaceWire.From(_platform.Recents)));
 
 	/// <summary>Pushes the persisted/reconciled layout document to the web app as a compact set-layout message.</summary>
 	private void PushLayoutToWeb() {
@@ -681,9 +674,7 @@ public sealed partial class HostCore {
 	private static string JsonString(string value) => "\"" + JsonEncodedText.Encode(value) + "\"";
 }
 
-internal sealed record RemoteAgentsChanged(IReadOnlyList<HostCore.RemoteAgentSnapshot> Agents);
-
-internal sealed record RecentWorkspacesChanged(IReadOnlyList<string> Recents);
+internal sealed record RecentWorkspacesChanged(IReadOnlyList<RecentWorkspaceWire> Recents);
 
 internal sealed record RecentFilesChanged(string Repo, IReadOnlyList<string> Files);
 

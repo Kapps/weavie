@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting.Web;
@@ -53,11 +54,8 @@ public sealed partial class WorkspaceHttpServer : IAsyncDisposable {
 	/// <summary>The token a browser submits once to establish its workspace cookie.</summary>
 	public string AccessToken => _options.Token;
 
-	/// <summary>The token-gated base URL the web app extends with session/path/revision query parameters.</summary>
-	public string MediaBaseUrl => $"{Origin}/weavie-media";
-
-	internal string TransportMediaBaseUrl =>
-		$"{MediaBaseUrl}?token={Uri.EscapeDataString(_options.Token)}";
+	/// <summary>This server's address for a page it didn't serve, which has no cookie for it.</summary>
+	internal string TransportUrl => $"{Origin}/?token={Uri.EscapeDataString(_options.Token)}";
 
 	/// <summary>Binds Kestrel and begins accepting authenticated requests.</summary>
 	public async Task StartAsync() {
@@ -163,7 +161,7 @@ public sealed partial class WorkspaceHttpServer : IAsyncDisposable {
 					context.Response.ContentType = "text/html; charset=utf-8";
 					context.Response.Headers.CacheControl = "no-store";
 					context.Response.Headers["Referrer-Policy"] = "no-referrer";
-					await context.Response.WriteAsync("<!doctype html><script>location.replace('/index.html')</script>").ConfigureAwait(false);
+					await context.Response.WriteAsync("<!doctype html><script>location.replace('index.html')</script>").ConfigureAwait(false);
 					return;
 				}
 
@@ -209,7 +207,7 @@ public sealed partial class WorkspaceHttpServer : IAsyncDisposable {
 			return;
 		}
 		if (!_authentication.TransportTokenMatches(context)
-			&& !_authentication.CookieWebSocketOriginMatches(context)) {
+			&& !PersistentTokenCookie.OriginMatches(context)) {
 			RefuseBridge(context, "its origin doesn't match this host");
 			context.Response.StatusCode = StatusCodes.Status403Forbidden;
 			return;
@@ -250,7 +248,7 @@ public sealed partial class WorkspaceHttpServer : IAsyncDisposable {
 	private async Task ServeIndexAsync(HttpContext context) {
 		context.Response.ContentType = "text/html; charset=utf-8";
 		context.Response.Headers["Referrer-Policy"] = "no-referrer";
-		string indexPath = Path.Combine(_options.WebRoot, "index.html");
+		string indexPath = Path.Combine(_options.WebRoot, _core.Workspace == Workspace.None ? "welcome.html" : "index.html");
 		if (!File.Exists(indexPath)) {
 			await context.Response.WriteAsync(
 				"<!doctype html><meta charset=utf-8><body><h1>Weavie web assets not found</h1>")
@@ -263,7 +261,7 @@ public sealed partial class WorkspaceHttpServer : IAsyncDisposable {
 			html = await File.ReadAllTextAsync(indexPath, Encoding.UTF8, context.RequestAborted).ConfigureAwait(false);
 		} catch (IOException ex) {
 			context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-			await context.Response.WriteAsync($"failed to read index.html: {ex.Message}").ConfigureAwait(false);
+			await context.Response.WriteAsync($"failed to read {indexPath}: {ex.Message}").ConfigureAwait(false);
 			return;
 		}
 

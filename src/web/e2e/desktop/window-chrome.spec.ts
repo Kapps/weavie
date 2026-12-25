@@ -51,7 +51,7 @@ const driver = (workspace: string, origin: string) => `
         }
         window.__weaviePostMessage(JSON.stringify({
           scope: 'host', session: null, kind: 'event', requestId: null, feature: 'window', name: 'menu', error: null,
-          payload: {action: 'open-recent', path: ${JSON.stringify(workspace)}}
+          payload: {action: 'open-recent', key: ${JSON.stringify(workspace)}}
         }));
       });
     }, 50);

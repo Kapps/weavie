@@ -45,6 +45,9 @@ public static class WeaviePaths {
 	/// <summary>The persisted most-recently-opened workspace list: <c>~/.weavie/recents.json</c>.</summary>
 	public static string RecentsFile { get; } = Path.Combine(Root, "recents.json");
 
+	/// <summary>The folders this machine's runner has opened, kept apart from the desktop app's recents: <c>~/.weavie/runner-workspaces.json</c>.</summary>
+	public static string RunnerWorkspacesFile { get; } = Path.Combine(Root, "runner-workspaces.json");
+
 	/// <summary>
 	/// The Claude session id per working directory: <c>~/.weavie/claude-sessions.json</c>, so a reopened session
 	/// resumes its prior conversation. App-global. See <see cref="Sessions.ClaudeSessionStore"/>.

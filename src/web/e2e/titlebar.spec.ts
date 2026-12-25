@@ -249,7 +249,13 @@ test("the welcome screen draws a caption strip only when its window has no title
   try {
     for (const chrome of [CHROME.linux, { ...CHROME.browser, menus: false }]) {
       await page.addInitScript((injected) => {
-        window.__WEAVIE_WELCOME__ = { recents: [], setupCompleted: true, chrome: injected };
+        window.__WEAVIE_WELCOME__ = {
+          recents: [],
+          setupCompleted: true,
+          chrome: injected,
+          remoteAgents: [],
+          listsFolders: false,
+        };
       }, chrome);
       const loading = host.checkpoint();
       await page.goto(host.pageUrl("/welcome.html"), { waitUntil: "domcontentloaded" });

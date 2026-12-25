@@ -85,12 +85,33 @@
   padding-right: 36px;
 }
 
+.session-inbox-header > .weavie-icon {
+  --icon-size: 32px;
+  flex: none;
+}
+
 .session-inbox-header h1 {
+  min-width: 0;
   margin: 0;
   font: var(--font-chrome-display);
 }
 
-.session-inbox-header span,
+/* The workspace's name standing in for the title; a long one gives way to the buttons beside it. */
+.workspace-switcher {
+  gap: 6px;
+  max-width: 100%;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: none;
+}
+
+.workspace-switcher-name {
+  overflow: hidden;
+  font: var(--font-chrome-display);
+  text-overflow: ellipsis;
+}
+
+.session-inbox-header h1 + span,
 .session-inbox-empty,
 .session-inbox-divider,
 .session-composer-error,
@@ -100,6 +121,7 @@
 }
 
 .session-inbox-manage-acp {
+  flex: none;
   margin-left: auto;
 }
 
@@ -219,6 +241,7 @@
     display: none;
   }
 
+  .app.compact .workspace-switcher,
   .app.compact .session-inbox-manage-acp,
   .app.compact .session-composer-submit {
     --control-h: var(--touch-target);

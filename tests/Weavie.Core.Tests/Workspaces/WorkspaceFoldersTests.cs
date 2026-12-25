@@ -32,6 +32,18 @@ public sealed class WorkspaceFoldersTests : IDisposable {
 			[("game", true, true), ("infra", true, false), ("notes", false, false), ("scratch", true, false)],
 			listing.Folders.Select(folder => (folder.Name, folder.Repo, folder.Match)));
 		Assert.Equal(Path.GetDirectoryName(_root.Path), listing.Parent);
+		Assert.Equal((_root.Path, false, false), (listing.Folder.Path, listing.Folder.Repo, listing.Folder.Match));
+	}
+
+	[Fact]
+	public async Task AListingOfTheRepoItselfSaysSo() {
+		string repo = Repo("game", Origin);
+		Directory.CreateDirectory(Path.Combine(repo, "src"));
+
+		var listing = await _folders.ListAsync(repo, Origin, CancellationToken.None);
+
+		Assert.Equal(("game", repo, true, true), (listing.Folder.Name, listing.Folder.Path, listing.Folder.Repo, listing.Folder.Match));
+		Assert.Equal(["src"], listing.Folders.Select(folder => folder.Name));
 	}
 
 	[Fact]

@@ -682,11 +682,6 @@ export interface SearchMatch {
   preview: string;
 }
 
-export interface BackendEndpoint {
-  bridgeUrl: string;
-  resourceBase: string;
-}
-
 export interface BackendInfo {
   id: string;
   name: string;

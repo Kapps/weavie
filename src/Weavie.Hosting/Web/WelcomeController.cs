@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Weavie.Core.Configuration;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
+using Weavie.Hosting.Machines;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting.Web;
@@ -18,31 +20,31 @@ public sealed class WelcomeController {
 	private readonly IShellWindow _window;
 	private readonly HostServices _services;
 	private readonly string _welcomeUrl;
-	private readonly Func<IReadOnlyList<string>> _recents;
+	private readonly Func<IReadOnlyList<Workspace>> _recents;
 	private readonly Action _onOpenFolder;
-	private readonly Action<string> _onOpenRecent;
+	private readonly Action<Workspace> _open;
 	private Attachment? _attachment;
 	private bool _detached;
 
 	/// <param name="host">The native window, web view, bridge and UI thread the welcome page runs in.</param>
 	/// <param name="services">The app-global stores the welcome page reads and changes.</param>
 	/// <param name="welcomeUrl">The welcome page URL for this host (e.g. <c>app://app/welcome.html</c>).</param>
-	/// <param name="recents">The current recent-workspace paths, read fresh on each show/refresh.</param>
+	/// <param name="recents">The current recent workspaces, read fresh on each show/refresh.</param>
 	/// <param name="onOpenFolder">Invoked for Open Folder: the host shows its native picker and opens the choice.</param>
-	/// <param name="onOpenRecent">Invoked for Open Recent with the chosen path: the host opens it (or prunes + <see cref="RefreshAsync"/>).</param>
+	/// <param name="open">Opens a recent workspace or a picked remote folder (or prunes it + <see cref="RefreshAsync"/>).</param>
 	public WelcomeController(
 		WelcomeHost host,
 		HostServices services,
 		string welcomeUrl,
-		Func<IReadOnlyList<string>> recents,
+		Func<IReadOnlyList<Workspace>> recents,
 		Action onOpenFolder,
-		Action<string> onOpenRecent) {
+		Action<Workspace> open) {
 		ArgumentNullException.ThrowIfNull(host);
 		ArgumentNullException.ThrowIfNull(services);
 		ArgumentException.ThrowIfNullOrEmpty(welcomeUrl);
 		ArgumentNullException.ThrowIfNull(recents);
 		ArgumentNullException.ThrowIfNull(onOpenFolder);
-		ArgumentNullException.ThrowIfNull(onOpenRecent);
+		ArgumentNullException.ThrowIfNull(open);
 		_bridge = host.Bridge;
 		_surface = host.Surface;
 		_ui = new GuardedUiDispatcher(host.Ui, failure => Log($"[welcome] a UI action failed: {failure}"));
@@ -51,7 +53,7 @@ public sealed class WelcomeController {
 		_welcomeUrl = welcomeUrl;
 		_recents = recents;
 		_onOpenFolder = onOpenFolder;
-		_onOpenRecent = onOpenRecent;
+		_open = open;
 	}
 
 	/// <summary>Starts serving the welcome page's messages, injects the bootstrap, and navigates to it.</summary>
@@ -85,8 +87,15 @@ public sealed class WelcomeController {
 
 		return _surface.LoadAsync(
 			_welcomeUrl,
-			$"window.__WEAVIE_WELCOME__ = {JsonSerializer.Serialize(new WelcomeConfigWire([.. _recents()], _services.Settings.RequireBool(CoreSettings.GettingStartedCompleted), _window.Chrome), WireJson.Default.WelcomeConfigWire)};"
+			ConfigScript(_recents(), _services.Settings, _window.Chrome, _services.Machines)
 			+ attachment.Global.BootstrapScript());
+	}
+
+	/// <summary>What the welcome page reads before it renders.</summary>
+	internal static string ConfigScript(IReadOnlyList<Workspace> recents, SettingsStore settings, WindowChrome chrome, RemoteMachines machines) {
+		var config = new WelcomeConfigWire(
+			RecentWorkspaceWire.From(recents), settings.RequireBool(CoreSettings.GettingStartedCompleted), chrome, MachineFeature.Agents(machines), machines.HasOwn);
+		return $"window.__WEAVIE_WELCOME__ = {JsonSerializer.Serialize(config, WireJson.Default.WelcomeConfigWire)};";
 	}
 
 	/// <summary>Pushes the native window's state to the welcome page's title bar; a no-op once detached. UI thread.</summary>
@@ -113,6 +122,7 @@ public sealed class WelcomeController {
 		private readonly MessageIngress _ingress;
 		private readonly DeferredUiQueue _menuActions;
 		private readonly IDisposable _desktopUpdates;
+		private readonly MachineFeature _machines;
 
 		public Attachment(WelcomeController owner) {
 			_owner = owner;
@@ -122,6 +132,8 @@ public sealed class WelcomeController {
 			_menuActions = new DeferredUiQueue(owner._ui);
 			// The welcome screen is only up while no workspace is, so closing its window quits the app.
 			_desktopUpdates = owner._services.DesktopUpdates.Attach(_router.Host, () => [], () => _menuActions.Enqueue(owner._window.Close));
+			_machines = new MachineFeature(_router.Host, owner._services.Machines, new(
+				Workspace.None, _ => Task.FromResult<string?>(null), workspace => _menuActions.Enqueue(() => owner._open(workspace))));
 			Window = new WindowFeature(_router.Host, owner._window);
 			Window.AttachPageZoom(owner._surface, owner._services.Settings, owner._ui);
 			_router.Host.Feature("window").Handle("menu", MessageActivity.ActionFailed("Running a menu action"), WireJson.Default.JsonElement, (message, _) => {
@@ -143,6 +155,7 @@ public sealed class WelcomeController {
 			_owner._bridge.PeerDisconnected -= _ingress.EnqueueDisconnect;
 			_desktopUpdates.Dispose();
 			_menuActions.Close();
+			_machines.Dispose();
 			Window.Dispose();
 			Global.Dispose();
 			_ = DisposeAsync();
@@ -158,7 +171,7 @@ public sealed class WelcomeController {
 		}
 
 		private void OnMenu(JsonElement message) {
-			if (!ShellProtocol.TryParseMenuAction(message, out var command, out string? path)) {
+			if (!ShellProtocol.TryParseMenuAction(message, out var command, out var recent)) {
 				return;
 			}
 
@@ -166,8 +179,8 @@ public sealed class WelcomeController {
 				case MenuCommand.OpenFolder:
 					_owner._onOpenFolder();
 					break;
-				case MenuCommand.OpenRecent when !string.IsNullOrEmpty(path):
-					_owner._onOpenRecent(path);
+				case MenuCommand.OpenRecent when recent is not null:
+					_owner._open(recent);
 					break;
 			}
 		}
@@ -181,5 +194,13 @@ public sealed class WelcomeController {
 /// <param name="Window">The window the welcome page draws chrome for.</param>
 public sealed record WelcomeHost(IWebTransportHub Bridge, IWebSurface Surface, IUiDispatcher Ui, IShellWindow Window);
 
-/// <summary>The <c>window.__WEAVIE_WELCOME__</c> payload.</summary>
-internal sealed record WelcomeConfigWire(IReadOnlyList<string> Recents, bool SetupCompleted, WindowChrome Chrome);
+/// <summary>
+/// The <c>window.__WEAVIE_WELCOME__</c> payload. <c>ListsFolders</c>: Open Folder shows this machine's folders in the
+/// page, for a browser that has no picker of its own on it.
+/// </summary>
+internal sealed record WelcomeConfigWire(
+	IReadOnlyList<RecentWorkspaceWire> Recents,
+	bool SetupCompleted,
+	WindowChrome Chrome,
+	IReadOnlyList<MachineFeature.RemoteAgentName> RemoteAgents,
+	bool ListsFolders);

@@ -37,25 +37,11 @@ internal sealed class WorkspaceRequestAuthentication {
 		}
 
 		EstablishCookie(context);
-		context.Response.Redirect("/index.html");
+		context.Response.Redirect("index.html");
 	}
 
 	public void EstablishCookie(HttpContext context) => _cookie.Establish(context);
 
-	public bool CookieWebSocketOriginMatches(HttpContext context) {
-		string origin = context.Request.Headers.Origin.ToString();
-		return origin.Length > 0
-			&& string.Equals(
-				origin,
-				$"{ExternalScheme(context)}://{context.Request.Host}",
-				StringComparison.OrdinalIgnoreCase);
-	}
-
 	private bool TokenMatches(string presented) =>
 		_cookie.TokenMatches(presented);
-
-	private static string ExternalScheme(HttpContext context) {
-		string forwarded = context.Request.Headers["X-Forwarded-Proto"].ToString();
-		return forwarded is "http" or "https" ? forwarded : context.Request.Scheme;
-	}
 }

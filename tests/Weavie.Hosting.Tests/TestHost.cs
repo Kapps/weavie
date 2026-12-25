@@ -16,8 +16,10 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Terminal;
 using Weavie.Core.Theming;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting.Agents.Claude;
 using Weavie.Hosting.Inference;
+using Weavie.Hosting.Machines;
 using Weavie.Hosting.Messaging;
 using Weavie.Hosting.Web;
 
@@ -358,7 +360,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		var core = new HostCore(
 			platform,
 			services,
-			repo,
+			new Workspace.Local(repo),
 			WorkspaceHttpServerOptions.Native(temp.Combine("wwwroot")),
 			UnavailableWorkspaceWebSocketBridge.Instance,
 			time);
@@ -644,16 +646,19 @@ internal sealed class TestHost : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(beforeRestart);
 		await Core.DisposeAsync().ConfigureAwait(false);
 		beforeRestart();
-		await StartCoreAsync(RepoRoot, configurePlatform).ConfigureAwait(false);
+		await StartCoreAsync(new Workspace.Local(RepoRoot), configurePlatform).ConfigureAwait(false);
 	}
 
-	/// <summary>Opens <paramref name="folder"/> as the app does from Open Folder: another workspace over the same app-global stores.</summary>
-	public async Task OpenFolderAsync(string folder) {
+	/// <summary>Opens <paramref name="workspace"/> as the app does: another host over the same app-global stores.</summary>
+	public Task OpenAsync(Workspace workspace) => OpenAsync(workspace, _ => { });
+
+	/// <summary>Opens <paramref name="workspace"/> on a platform <paramref name="configurePlatform"/> adjusts first.</summary>
+	public async Task OpenAsync(Workspace workspace, Action<TestPlatform> configurePlatform) {
 		await Core.DisposeAsync().ConfigureAwait(false);
-		await StartCoreAsync(folder, _ => { }).ConfigureAwait(false);
+		await StartCoreAsync(workspace, configurePlatform).ConfigureAwait(false);
 	}
 
-	private async Task StartCoreAsync(string folder, Action<TestPlatform> configurePlatform) {
+	private async Task StartCoreAsync(Workspace workspace, Action<TestPlatform> configurePlatform) {
 		Bridge = new FakeHostBridge();
 		_requestSequence = 0;
 		_selectedSlot = string.Empty;
@@ -662,12 +667,15 @@ internal sealed class TestHost : IAsyncDisposable {
 		Core = new HostCore(
 			Platform,
 			_services,
-			folder,
+			workspace,
 			WorkspaceHttpServerOptions.Native(_temp.Combine("wwwroot")),
 			UnavailableWorkspaceWebSocketBridge.Instance,
 			Time);
 		await Core.StartAsync().ConfigureAwait(false);
-		await ConnectAsync().ConfigureAwait(false);
+		// Only a folder on this computer comes with a session to select.
+		if (workspace is Workspace.Local) {
+			await ConnectAsync().ConfigureAwait(false);
+		}
 	}
 
 	/// <summary>App-global stores isolated under <paramref name="tempRoot"/>, with first-run setup already finished.</summary>
@@ -724,7 +732,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			AcpAgents = acpAgents,
 			AcpSessions = new AcpSessionStore(Path.Combine(tempRoot, "acp-conversations.db")),
 			Inference = inference,
-			RemoteAgents = remoteAgents,
+			Machines = new RemoteMachines(remoteAgents, null),
 			RailState = railState,
 			SearchState = searchState,
 			ReviewOverviewState = new ReviewOverviewStateStore(new LocalFileSystem(), Path.Combine(tempRoot, "review-overview-state.json")),
@@ -784,7 +792,7 @@ internal sealed class TestPlatform : IHostPlatform {
 	public IPtyLauncher PtyLauncher => NoopLauncher;
 	public string ChromePlatform => "web";
 	public HostTransport Transport => HostTransport.Local;
-	public IReadOnlyList<string> Recents { get; private set; } = [];
+	public IReadOnlyList<Workspace> Recents { get; private set; } = [];
 	public event Action? RecentsChanged;
 	public IShellWindow Window { get; set; } = new FixedShellWindow(WindowChrome.Browser);
 	public IShellMenuActions MenuActions { get; set; } = NoopShellMenuActions.Instance;
@@ -812,7 +820,7 @@ internal sealed class TestPlatform : IHostPlatform {
 	public int? ClipboardImageReadThread { get; private set; }
 	public int? OpenUrlThread { get; private set; }
 
-	public void SetRecents(params string[] recents) {
+	public void SetRecents(params Workspace[] recents) {
 		Recents = recents;
 		RecentsChanged?.Invoke();
 	}

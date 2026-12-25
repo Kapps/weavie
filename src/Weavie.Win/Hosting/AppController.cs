@@ -9,17 +9,15 @@ namespace Weavie.Win.Hosting;
 
 /// <summary>
 /// The Windows app layer (one per process): owns the app-global stores shared across every window and the open
-/// workspaces (via the Core <see cref="WorkspaceManager"/>), and as the <see cref="ApplicationContext"/> keeps the
-/// message loop alive across windows.
+/// workspaces, and as the <see cref="ApplicationContext"/> keeps the message loop alive across windows.
 /// <para>
 /// Lifecycle: launch reopens the last workspace (else the <c>workspace</c> setting, else the welcome window);
-/// opening an already-open folder focuses its window; closing the last workspace window via File ▸ Close Window
+/// opening an already-open workspace focuses its window; closing the last workspace window via File ▸ Close Window
 /// falls back to the welcome window, while the title-bar X quits; closing the welcome window quits.
 /// </para>
 /// </summary>
 internal sealed class AppController : ApplicationContext {
 	private readonly List<WorkspaceWindow> _windows = [];
-	private readonly WorkspaceManager _manager;
 	private readonly ApplicationHotkeys _hotkeys;
 	private WorkspaceWindow? _lastActiveWindow;
 	private WelcomeWindow? _welcome;
@@ -27,19 +25,15 @@ internal sealed class AppController : ApplicationContext {
 
 	public AppController() {
 		// App-global Core stores shared by every window (and the welcome window); installs the console tee first.
-		Services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, ChildProcessJob.ReleaseSuccessor));
+		Services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, ChildProcessJob.ReleaseSuccessor), runner: null);
 		Notifications = new WindowsNotificationService();
 
-		// Recent workspaces (~/.weavie/recents.json) drive reopen-last-on-launch and the Open Recent menu;
-		// the manager wraps them with open/focus/dedupe.
-		var recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
-		recents.Log += line => {
+		Recents.Log += line => {
 			Console.WriteLine(line);
 			Console.Out.Flush();
 		};
-		_manager = new WorkspaceManager(recents);
 
-		string? initial = InitialWorkspace.Resolve(Services.Settings, _manager.Recents);
+		var initial = InitialWorkspace.Resolve(Services.Settings, Recents, Services.Machines);
 		if (initial is null || OpenOrFocus(initial) is null) {
 			ShowWelcome();
 		}
@@ -60,33 +54,41 @@ internal sealed class AppController : ApplicationContext {
 	/// <summary>The app-global Core stores, shared by every workspace window and the welcome window.</summary>
 	public HostServices Services { get; }
 
-	/// <summary>Recent-workspaces store, for the Open Recent menu and the welcome window.</summary>
-	public RecentWorkspaces Recents => _manager.Recents;
+	/// <summary>Recent workspaces: what the last launch had open, the Open Recent menu and the welcome window.</summary>
+	public RecentWorkspaces Recents { get; } = new(new LocalFileSystem(), path: null);
 
 	/// <summary>The process-wide Windows app-notification manager shared by every workspace channel.</summary>
 	public WindowsNotificationService Notifications { get; }
 
 	/// <summary>
-	/// Opens <paramref name="root"/> as a workspace: focuses the existing window if already open, else opens a new
-	/// one (dismissing the welcome window) and records it in recents. Returns the window, or <c>null</c> if the
-	/// folder no longer exists (its recents entry is pruned).
+	/// Shows <paramref name="workspace"/>: focuses the window that has it open, else opens a new one (dismissing the
+	/// welcome window), and records it in recents. Returns the window, or <c>null</c> after saying why it can't be
+	/// opened (its recents entry is pruned).
 	/// </summary>
-	public WorkspaceWindow? OpenOrFocus(string root) {
-		ArgumentException.ThrowIfNullOrEmpty(root);
-		if (!Directory.Exists(root)) {
-			_manager.Recents.Remove(root);
+	public WorkspaceWindow? OpenOrFocus(Workspace workspace) {
+		ArgumentNullException.ThrowIfNull(workspace);
+		if (Services.Machines.Problem(workspace) is { } problem) {
+			Recents.Remove(workspace);
+			string message = $"Couldn't open {workspace.Label}: {problem}";
+			if (_lastActiveWindow is { } active) {
+				active.Notify("warn", message);
+			} else {
+				MessageBox.Show(_welcome, message, "Weavie", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+			}
+
 			return null;
 		}
 
-		var opened = _manager.Open(root);
-		var existing = _windows.FirstOrDefault(w => w.Id == opened.Id);
+		var existing = _windows.FirstOrDefault(window => window.Shows(workspace));
 		if (existing is not null) {
 			_lastActiveWindow = existing;
+			Recents.Add(existing.Workspace);
 			Activate(existing);
 			return existing;
 		}
 
-		var window = new WorkspaceWindow(this, opened.Root);
+		Recents.Add(workspace);
+		var window = new WorkspaceWindow(this, workspace);
 		_windows.Add(window);
 		window.Activated += (_, _) => _lastActiveWindow = window;
 		window.FormClosed += (_, _) => OnWorkspaceWindowClosed(window);
@@ -94,6 +96,13 @@ internal sealed class AppController : ApplicationContext {
 		window.Show();
 		CloseWelcome();
 		return window;
+	}
+
+	/// <summary>Closes the windows whose workspace <paramref name="window"/> shows too, now that it knows its repo's origin. UI thread.</summary>
+	public void CloseReplaced(WorkspaceWindow window) {
+		foreach (var other in _windows.Where(other => other != window && window.Shows(other.Workspace)).ToArray()) {
+			other.Close();
+		}
 	}
 
 	/// <summary>Shows the native folder picker (starting near the last workspace) and opens the chosen folder.</summary>
@@ -104,13 +113,12 @@ internal sealed class AppController : ApplicationContext {
 			UseDescriptionForTitle = true,
 			ShowNewFolderButton = false,
 		};
-		string? last = _manager.Recents.LastOpened;
-		if (!string.IsNullOrEmpty(last) && Directory.Exists(last)) {
-			dialog.InitialDirectory = last;
+		if (Recents.LastOpened is Workspace.Local last && Directory.Exists(last.Folder)) {
+			dialog.InitialDirectory = last.Folder;
 		}
 
 		if (dialog.ShowDialog(owner) == DialogResult.OK && !string.IsNullOrEmpty(dialog.SelectedPath)) {
-			OpenOrFocus(dialog.SelectedPath);
+			OpenOrFocus(new Workspace.Local(dialog.SelectedPath));
 		}
 	}
 
@@ -164,7 +172,6 @@ internal sealed class AppController : ApplicationContext {
 			_lastActiveWindow = _windows.Count > 0 ? _windows[^1] : null;
 		}
 
-		_manager.Close(window.Id);
 		if (_exiting) {
 			if (_windows.Count == 0) {
 				ExitThread();

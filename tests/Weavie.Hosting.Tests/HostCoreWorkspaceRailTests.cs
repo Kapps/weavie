@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Weavie.Core.Workspaces;
 using Weavie.TestSupport;
 using Xunit;
 
@@ -14,9 +15,9 @@ public sealed class HostCoreWorkspaceRailTests {
 		host.HostEvent("rail", "setLastLocation", new { location = "remote:devbox" });
 		host.HostEvent("rail", "setPanelWidth", new { width = 412 });
 
-		await host.OpenFolderAsync(other.Path);
+		await host.OpenAsync(new Workspace.Local(other.Path));
 		var opened = await RailAsync(host);
-		await host.OpenFolderAsync(host.RepoRoot);
+		await host.OpenAsync(new Workspace.Local(host.RepoRoot));
 		var reopened = await RailAsync(host);
 
 		Assert.Equal(JsonValueKind.Null, opened.GetProperty("selected").ValueKind);

@@ -14,15 +14,10 @@ public sealed class BackendManagerTests {
 			new HttpResponseMessage(HttpStatusCode.Accepted),
 		]);
 		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => responses.Dequeue()));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 		var backend = new WorkspaceBackend {
 			WorkspaceRoot = Path.GetTempPath(),
 			Port = UnusedPort(),
-			PortIsPinned = false,
 			Token = "worker",
 		};
 		var reports = new List<(string Phase, string? Detail)>();
@@ -53,16 +48,16 @@ public sealed class BackendManagerTests {
 		UpdateFixture.StageBuild(store, root, 101);
 		var reports = new List<(string Phase, string? Detail)>();
 
-		var apply = manager.ApplyStagedUpdateAsync(store, Report, CancellationToken.None);
+		var apply = manager.ApplyStagedUpdateAsync(new WorkerUpdate(store, Report, () => { }), CancellationToken.None);
 		await drained.Task;
-		await UpdateFixture.StageBuildAsync(manager, store, root, 102);
-		await manager.ApplyStagedUpdateAsync(store, Report, CancellationToken.None);
+		await UpdateFixture.StageBuildAsync(store, root, 102);
+		await manager.ApplyStagedUpdateAsync(new WorkerUpdate(store, Report, () => { }), CancellationToken.None);
 		Assert.Equal(("updating", "waiting for the workspace to go quiet"), manager.ApplyProgress);
 		launches[^1].NotifyExited(0);
 		await apply;
 
 		Assert.Equal([100, 102], spawned);
-		Assert.Equal(102, store.ConfirmedGoodBuild);
+		Assert.Equal(102, manager.PassedBuild);
 		Assert.Equal(("idle", null), reports[^1]);
 		Assert.Null(manager.ApplyProgress);
 
@@ -100,42 +95,24 @@ public sealed class BackendManagerTests {
 		var launches = UpdateFixture.AttachWorker(manager, store, spawned);
 		UpdateFixture.StageBuild(store, root, 101);
 
-		var apply = manager.ApplyStagedUpdateAsync(store, (_, _) => { }, CancellationToken.None);
+		var apply = manager.ApplyStagedUpdateAsync(new WorkerUpdate(store, (_, _) => { }, () => { }), CancellationToken.None);
 		await drained.Task;
 		launches[^1].NotifyExited(0);
 		await probing.Task;
-		var staging = UpdateFixture.StageBuildAsync(manager, store, root, 102);
+		var staging = UpdateFixture.StageBuildAsync(store, root, 102);
 		Assert.False(staging.IsCompleted);
 		healthy.SetResult();
 		await apply;
 		await staging;
 
 		Assert.Equal([100, 101], spawned);
-		Assert.Equal(101, store.ConfirmedGoodBuild);
+		Assert.Equal(101, manager.PassedBuild);
 		Assert.Equal(102, store.StagedBuild);
 	}
 
 	[Fact]
-	public async Task Ensure_PinsThePort_OnlyWhenWorkerPortIsConfigured() {
-		await using var pinned = new BackendManager(
-			Options() with { WorkerPort = UnusedPort() },
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1");
-		Assert.True(pinned.Ensure().PortIsPinned);
-
-		await using var unpinned = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1");
-		Assert.False(unpinned.Ensure().PortIsPinned);
-	}
-
-	[Fact]
 	public async Task Ensure_DoesNotEraseATerminalSupervisionHistory() {
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1");
+		await using var manager = UpdateFixture.Manager(new HttpClient());
 		var backend = manager.Ensure();
 		backend.Supervisor!.Dispose();
 		using var terminal = new ProcessSupervisor(
@@ -158,15 +135,11 @@ public sealed class BackendManagerTests {
 	}
 
 	[Fact]
-	public async Task Fresh_managers_keep_the_worker_token_for_the_same_runner_identity() {
-		var options = Options();
-		var launcher = new HeadlessLauncher(() => "headless", "127.0.0.1", log: null);
-		await using var first = new BackendManager(options, launcher, "127.0.0.1");
-		await using var second = new BackendManager(options, launcher, "127.0.0.1");
-		await using var rotated = new BackendManager(
-			options with { RunnerToken = "another-runner" },
-			launcher,
-			"127.0.0.1");
+	public async Task Every_workspace_of_a_runner_takes_one_worker_token() {
+		var options = UpdateFixture.Options();
+		await using var first = new BackendManager(options, "/one", UpdateFixture.Launcher());
+		await using var second = new BackendManager(options, "/two", UpdateFixture.Launcher());
+		await using var rotated = new BackendManager(options with { RunnerToken = "another-runner" }, "/one", UpdateFixture.Launcher());
 
 		Assert.Equal(first.Ensure().Token, second.Ensure().Token);
 		Assert.NotEqual(first.Ensure().Token, rotated.Ensure().Token);
@@ -183,15 +156,11 @@ public sealed class BackendManagerTests {
 			clock: null);
 		supervisor.Start();
 
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1");
+		await using var manager = UpdateFixture.Manager(new HttpClient());
 
 		var backend = new WorkspaceBackend {
 			WorkspaceRoot = Path.GetTempPath(),
 			Port = UnusedPort(),
-			PortIsPinned = false,
 			Token = "worker",
 			Supervisor = supervisor,
 		};
@@ -205,11 +174,7 @@ public sealed class BackendManagerTests {
 			Content = new StringContent(
 				$$"""{"buildNumber":"0.2.1.42","spawnContract":{{RunnerIdentity.SpawnContract}},"draining":false}"""),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		var probe = await manager.ProbeStatusAsync(Backend(), CancellationToken.None);
 
@@ -229,11 +194,7 @@ public sealed class BackendManagerTests {
 		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
 			Content = new StringContent(body),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		var probe = await manager.ProbeStatusAsync(Backend(), CancellationToken.None);
 
@@ -249,11 +210,7 @@ public sealed class BackendManagerTests {
 		HttpStatusCode status,
 		string expected) {
 		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(status)));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		Assert.Equal(expected, (await manager.ProbeStatusAsync(Backend(), CancellationToken.None)).State.ToString());
 	}
@@ -263,11 +220,7 @@ public sealed class BackendManagerTests {
 		using var supervisor = Supervisor();
 		supervisor.Start();
 		using var http = new HttpClient(new HangingHttpHandler());
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 		var backend = Backend();
 		backend.Supervisor = supervisor;
 		var elapsed = Stopwatch.StartNew();
@@ -284,11 +237,7 @@ public sealed class BackendManagerTests {
 			Content = new StringContent(
 				$$"""{"buildNumber":"0.2.1.42","spawnContract":{{RunnerIdentity.SpawnContract - 1}}}"""),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 		var backend = Backend();
 		backend.Supervisor = supervisor;
 
@@ -306,11 +255,7 @@ public sealed class BackendManagerTests {
 					$$"""{"buildNumber":"0.2.1.42","spawnContract":{{RunnerIdentity.SpawnContract}}}"""),
 			};
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 		var backend = Backend();
 		backend.Supervisor = supervisor;
 
@@ -337,11 +282,7 @@ public sealed class BackendManagerTests {
 			Content = new StringContent(
 				"""{"healthy":true,"activeOperations":[],"lastFailure":{"id":"msg-7","endpoint":"session:mobile/i2","feature":"lifecycle","name":"sync","stage":"handler","elapsedMs":60001}}"""),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 		var backend = Backend();
 
 		var health = await manager.ProbeHealthAsync(backend, CancellationToken.None);
@@ -356,11 +297,7 @@ public sealed class BackendManagerTests {
 			Content = new StringContent(
 				"""{"healthy":false,"ingressResponsive":false,"activeOperations":[{"id":"msg-9","endpoint":"session:mobile/i2","feature":"lifecycle","name":"sync","stage":"handler-dispatch","elapsedMs":4100}],"lastFailure":null}"""),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
 
@@ -376,11 +313,7 @@ public sealed class BackendManagerTests {
 		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) {
 			Content = new StringContent("[]"),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
 
@@ -484,11 +417,7 @@ public sealed class BackendManagerTests {
 		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(status) {
 			Content = new StringContent(body),
 		}));
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
 
@@ -498,23 +427,16 @@ public sealed class BackendManagerTests {
 	[Fact]
 	public async Task HealthProbe_ReportsAClosedListenerAsUnreachable() {
 		using var http = new HttpClient();
-		await using var manager = new BackendManager(
-			Options(),
-			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
-			"127.0.0.1",
-			http);
+		await using var manager = UpdateFixture.Manager(http);
 
 		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
 
 		Assert.Equal(WorkerHealthState.Unreachable, health.State);
 	}
 
-	private static RunnerOptions Options() => UpdateFixture.Options();
-
 	private static WorkspaceBackend Backend() => new() {
 		WorkspaceRoot = Path.GetTempPath(),
 		Port = UnusedPort(),
-		PortIsPinned = false,
 		Token = "worker",
 	};
 

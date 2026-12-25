@@ -244,11 +244,16 @@ test("the standalone welcome screen opens a usable theme picker and returns to s
     __WEAVIE_COMMANDS__: window.__WEAVIE_COMMANDS__,
     __WEAVIE_KEYBINDINGS__: window.__WEAVIE_KEYBINDINGS__,
     __WEAVIE_BRIDGE_WS__: "auto",
-    __WEAVIE_WELCOME__: { recents: [], setupCompleted: false },
+    __WEAVIE_WELCOME__: {
+      recents: [],
+      setupCompleted: false,
+      remoteAgents: [],
+      listsFolders: false,
+    },
   }));
   await page.addInitScript((values) => Object.assign(window, values), bootstrap);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto(new URL("/welcome.html", page.url()).href);
+  await page.goto(new URL("welcome.html", page.url()).href);
   const setup = page.locator(".welcome .getting-started");
   const browse = setup.getByRole("button", { name: /Browse more themes/ });
   const picker = page.getByRole("dialog", { name: "Select Color Theme" });

@@ -1,10 +1,8 @@
 using System.Net;
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json;
 using Weavie.Hosting.Web;
 using Xunit;
-using ZstdSharp;
 
 namespace Weavie.Remote.Tests;
 
@@ -23,7 +21,7 @@ public sealed class RemoteHeadlessFixture : IAsyncLifetime {
 			port,
 			readyMarker: "open  http://",
 			timeout: TimeSpan.FromSeconds(60),
-			ownTemp: false);
+			runnerRoot: null);
 	}
 
 	public async Task DisposeAsync() {
@@ -65,7 +63,7 @@ public sealed class HeadlessRemoteAuthTests(RemoteHeadlessFixture fixture) : ICl
 			new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = Tokens.Correct }));
 
 		Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-		Assert.Equal("/index.html", response.Headers.Location?.OriginalString);
+		Assert.Equal("index.html", response.Headers.Location?.OriginalString);
 		Assert.Contains(response.Headers.GetValues("Set-Cookie"), value =>
 			value.Contains("HttpOnly", StringComparison.OrdinalIgnoreCase)
 			&& value.Contains("SameSite=Strict", StringComparison.OrdinalIgnoreCase));
@@ -222,26 +220,26 @@ public sealed class HeadlessRemoteAuthTests(RemoteHeadlessFixture fixture) : ICl
 		// held a single socket, so a second connection silently starved the first of all output (input still
 		// flowed over its own read loop, so the page "rendered once and then froze").
 		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-		using var first = await ConnectBridgeAsync(fixture.Host.Port, cts.Token);
-		using var second = await ConnectBridgeAsync(fixture.Host.Port, cts.Token);
+		using var first = await BridgeSocket.ConnectAsync(new Uri(fixture.Host.BaseUrl), Tokens.Correct, cts.Token);
+		using var second = await BridgeSocket.ConnectAsync(new Uri(fixture.Host.BaseUrl), Tokens.Correct, cts.Token);
 
-		string firstHello = HelloEnvelope("hello-first");
-		string secondHello = HelloEnvelope("hello-second");
-		await SendEnvelopeAsync(first, firstHello, cts.Token);
-		await SendEnvelopeAsync(second, secondHello, cts.Token);
-		var firstResponse = await ReceiveEnvelopeAsync(
+		string firstHello = BridgeSocket.HelloEnvelope("hello-first");
+		string secondHello = BridgeSocket.HelloEnvelope("hello-second");
+		await BridgeSocket.SendAsync(first, firstHello, cts.Token);
+		await BridgeSocket.SendAsync(second, secondHello, cts.Token);
+		var firstResponse = await BridgeSocket.ReceiveAsync(
 			first,
-			root => IsEnvelope(root, "host", "response", "connection", "hello", "hello-first"),
+			root => BridgeSocket.IsEnvelope(root, "host", "response", "connection", "hello", "hello-first"),
 			cts.Token);
-		await ReceiveEnvelopeAsync(
+		await BridgeSocket.ReceiveAsync(
 			second,
-			root => IsEnvelope(root, "host", "response", "connection", "hello", "hello-second"),
+			root => BridgeSocket.IsEnvelope(root, "host", "response", "connection", "hello", "hello-second"),
 			cts.Token);
 
 		// A valid layout edit is a host request. The LayoutStore change publishes layout.state, which must reach
 		// both physical peers even though only the second issued the mutation.
 		var layoutRoot = firstResponse.GetProperty("payload").GetProperty("layout").GetProperty("root").Clone();
-		await SendEnvelopeAsync(
+		await BridgeSocket.SendAsync(
 			second,
 			JsonSerializer.Serialize(new {
 				scope = "host",
@@ -255,82 +253,14 @@ public sealed class HeadlessRemoteAuthTests(RemoteHeadlessFixture fixture) : ICl
 			}),
 			cts.Token);
 
-		await ReceiveEnvelopeAsync(
+		await BridgeSocket.ReceiveAsync(
 			first,
-			root => IsEnvelope(root, "host", "event", "layout", "state", null),
+			root => BridgeSocket.IsEnvelope(root, "host", "event", "layout", "state", null),
 			cts.Token);
-		await ReceiveEnvelopeAsync(
+		await BridgeSocket.ReceiveAsync(
 			second,
-			root => IsEnvelope(root, "host", "event", "layout", "state", null),
+			root => BridgeSocket.IsEnvelope(root, "host", "event", "layout", "state", null),
 			cts.Token);
-	}
-
-	private static async Task<ClientWebSocket> ConnectBridgeAsync(int port, CancellationToken ct) {
-		var socket = new ClientWebSocket();
-		await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/weavie-bridge?token={Tokens.Correct}"), ct);
-		return socket;
-	}
-
-	private static async Task SendEnvelopeAsync(ClientWebSocket socket, string json, CancellationToken ct) {
-		using var compressor = new Compressor(3);
-		await socket.SendAsync(compressor.Wrap(Encoding.UTF8.GetBytes(json)).ToArray(), WebSocketMessageType.Binary, endOfMessage: true, ct);
-	}
-
-	private static string HelloEnvelope(string requestId) =>
-		JsonSerializer.Serialize(new {
-			scope = "host",
-			session = (object?)null,
-			kind = "request",
-			requestId,
-			feature = "connection",
-			name = "hello",
-			payload = new { },
-			error = (string?)null,
-		});
-
-	private static bool IsEnvelope(
-		JsonElement root,
-		string scope,
-		string kind,
-		string feature,
-		string name,
-		string? requestId) =>
-		root.GetProperty("scope").GetString() == scope
-		&& root.GetProperty("kind").GetString() == kind
-		&& root.GetProperty("feature").GetString() == feature
-		&& root.GetProperty("name").GetString() == name
-		&& (requestId is null
-			? root.GetProperty("requestId").ValueKind == JsonValueKind.Null
-			: root.GetProperty("requestId").GetString() == requestId);
-
-	private static async Task<JsonElement> ReceiveEnvelopeAsync(
-		ClientWebSocket socket,
-		Func<JsonElement, bool> matches,
-		CancellationToken ct) {
-		byte[] buffer = new byte[64 * 1024];
-		using var message = new MemoryStream();
-		while (socket.State == WebSocketState.Open) {
-			var result = await socket.ReceiveAsync(buffer, ct);
-			if (result.MessageType == WebSocketMessageType.Close) {
-				break;
-			}
-
-			message.Write(buffer, 0, result.Count);
-			if (!result.EndOfMessage) {
-				continue;
-			}
-
-			Assert.Equal(WebSocketMessageType.Binary, result.MessageType);
-			using var decompressor = new Decompressor();
-			using var document = JsonDocument.Parse(
-				decompressor.Unwrap(message.GetBuffer().AsSpan(0, (int)message.Length)).ToArray());
-			message.SetLength(0);
-			if (matches(document.RootElement)) {
-				return document.RootElement.Clone();
-			}
-		}
-
-		throw new InvalidOperationException("The WebSocket closed before the expected envelope arrived.");
 	}
 }
 
@@ -348,7 +278,7 @@ public sealed class LocalHeadlessFixture : IAsyncLifetime {
 			port,
 			readyMarker: "open  http://",
 			timeout: TimeSpan.FromSeconds(60),
-			ownTemp: false);
+			runnerRoot: null);
 	}
 
 	public async Task DisposeAsync() {

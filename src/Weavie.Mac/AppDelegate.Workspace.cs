@@ -1,12 +1,9 @@
-using System.Text.Json;
-using Foundation;
-using Weavie.Core.Configuration;
 using Weavie.Core.Workspaces;
 
 namespace Weavie.Mac;
 
 // Workspace opening shared by the welcome screen and the web File menu: open a new window, or focus the one
-// already showing that folder.
+// already showing that workspace.
 public sealed partial class AppDelegate {
 	/// <summary>Shows the Open Folder picker; the chosen folder opens in a new window via <see cref="OpenOrFocus"/>.</summary>
 	internal void OpenFolderInteractive() {
@@ -17,56 +14,49 @@ public sealed partial class AppDelegate {
 		panel.AllowsMultipleSelection = false;
 		panel.CanCreateDirectories = true;
 		if (panel.RunModal() == 1 && panel.Url is { Path: { } chosen }) {
-			OpenOrFocus(chosen);
+			OpenOrFocus(new Workspace.Local(chosen));
 		}
 	}
 
 	/// <summary>
-	/// User-driven open (File ▸ Open Folder / Open Recent): opens <paramref name="path"/> in a new window (or focuses
-	/// the one already showing it) and persists it as the <c>workspace</c> to reopen on next launch.
+	/// Shows <paramref name="workspace"/>: focuses the window that has it open, else opens a new one, and records it in
+	/// recents. Returns the window, or <c>null</c> after saying why it can't be opened (its recents entry is pruned).
 	/// </summary>
-	internal void OpenOrFocus(string path) {
-		if (Open(path) is not null) {
-			// Build the JSON string element by hand: JsonSerializer.Serialize is trim-unsafe (IL2026) on macOS.
-			_services?.Settings.Set(
-				CoreSettings.Workspace,
-				JsonDocument.Parse("\"" + JsonEncodedText.Encode(path) + "\"").RootElement.Clone());
-		}
-	}
+	internal WorkspaceWindow? OpenOrFocus(Workspace workspace) {
+		if (Services.Machines.Problem(workspace) is { } problem) {
+			Recents.Remove(workspace);
+			string message = $"Couldn't open {workspace.Label}";
+			if (Frontmost is { } front) {
+				front.Notify("warn", $"{message}: {problem}");
+			} else {
+				using var alert = new NSAlert { AlertStyle = NSAlertStyle.Warning, MessageText = message, InformativeText = problem };
+				alert.RunModal();
+			}
 
-	/// <summary>
-	/// Opens <paramref name="path"/> as a workspace window: focuses the existing window if already open, else creates
-	/// one and records it in recents. Returns the window, or <c>null</c> if the folder no longer exists (a stale
-	/// recents entry is pruned).
-	/// </summary>
-	private WorkspaceWindow? Open(string path) {
-		if (string.IsNullOrEmpty(path)) {
-			return null;
-		}
-
-		if (!Directory.Exists(path)) {
-			_recents?.Remove(path);
-			Frontmost?.Notify("warn", $"Folder not found: {path}");
 			_welcome?.RefreshRecents(); // drop the dead row if the welcome screen is showing it
 			return null;
 		}
 
-		_recents?.Add(path);
-		// Dedupe on the same identity that keys the workspace's on-disk state (case-folded, fully-resolved), so two
-		// paths reaching one folder focus the open window instead of opening a duplicate that clobbers its state.
-		var id = WorkspaceId.ForPath(path);
-		var existing = _windows.FirstOrDefault(w => w.Id == id);
+		var existing = _windows.FirstOrDefault(window => window.Shows(workspace));
+		Recents.Add(existing?.Workspace ?? workspace);
 		if (existing is not null) {
 			Focus(existing);
 			CloseWelcome();
 			return existing;
 		}
 
-		var window = new WorkspaceWindow(this, path);
+		var window = new WorkspaceWindow(this, workspace);
 		_windows.Add(window);
 		_lastActive = window;
 		CloseWelcome();
 		return window;
+	}
+
+	/// <summary>Closes the windows whose workspace <paramref name="window"/> shows too, now that it knows its repo's origin.</summary>
+	internal void CloseReplaced(WorkspaceWindow window) {
+		foreach (var other in _windows.Where(other => other != window && window.Shows(other.Workspace)).ToArray()) {
+			other.Window.Close();
+		}
 	}
 
 	/// <summary>The empty state: a welcome window (welcome.html) shown at launch when no workspace resolves.</summary>

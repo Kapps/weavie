@@ -20,8 +20,8 @@ internal sealed partial class LinuxApp {
 		return Ui.InvokeAsync(() => Task.FromResult(new HandoffReply(Take(launch), string.Empty)), ct);
 	}
 
-	/// <summary>Shows the workspace at <paramref name="root"/>: the window that has it open, or a new one.</summary>
-	internal void Open(string root) => Open(new OpenTarget(root, null), string.Empty);
+	/// <summary>Shows <paramref name="workspace"/>: the window that has it open, or a new one.</summary>
+	internal void Open(Workspace workspace) => Open(workspace, file: null, string.Empty);
 
 	private bool Take(Launch launch) {
 		if (_quitting) {
@@ -29,12 +29,14 @@ internal sealed partial class LinuxApp {
 		}
 
 		foreach (var (path, toplevel) in launch.Paths) {
-			Open(OpenTargetResolver.Resolve(path, [.. Workspaces.Select(window => window.Root)], toplevel), launch.ActivationToken);
+			string[] folders = [.. Workspaces.Select(window => window.Workspace).OfType<Workspace.Local>().Select(local => local.Folder)];
+			var target = OpenTargetResolver.Resolve(path, folders, toplevel);
+			Open(new Workspace.Local(target.Root), target.File, launch.ActivationToken);
 		}
 
 		if (launch.Paths.Count == 0 && Foremost is { } window) {
 			window.Activate(launch.ActivationToken);
-		} else if (launch.Paths.Count == 0 && InitialWorkspace.Resolve(Services.Settings, Recents) is { } last) {
+		} else if (launch.Paths.Count == 0 && InitialWorkspace.Resolve(Services.Settings, Recents, Services.Machines) is { } last) {
 			Open(last);
 		}
 
@@ -45,44 +47,43 @@ internal sealed partial class LinuxApp {
 		return true;
 	}
 
-	private void Open(OpenTarget target, string activationToken) {
+	private void Open(Workspace workspace, string? file, string activationToken) {
 		if (_quitting) {
 			return;
 		}
 
 		var home = _windows.OfType<WelcomeWindow>().FirstOrDefault();
-		if (!Directory.Exists(target.Root)) {
-			Recents.Remove(target.Root);
+		if (Services.Machines.Problem(workspace) is { } problem) {
+			Recents.Remove(workspace);
 			home?.Refresh();
-			Tell("warn", "Folder not found", target.Root);
+			Tell("warn", $"Couldn't open {workspace.Label}", problem);
 			return;
 		}
 
 		// Matched on the identity that keys a workspace's saved state: two windows on one would overwrite each other's.
-		var id = WorkspaceId.ForPath(target.Root);
-		if (_closing.FirstOrDefault(closing => closing.Key is WorkspaceWindow window && window.Id == id).Value is { } closing) {
-			_ = OpenAfterAsync(closing, target, activationToken);
+		if (_closing.FirstOrDefault(closing => closing.Key is WorkspaceWindow window && window.Workspace.Id == workspace.Id).Value is { } closing) {
+			_ = OpenAfterAsync(closing, workspace, file, activationToken);
 			return;
 		}
 
-		var open = Workspaces.FirstOrDefault(window => window.Id == id);
+		var open = Workspaces.FirstOrDefault(window => window.Shows(workspace));
 		if (open is not null) {
 			open.Activate(activationToken);
 			MarkUsed(open);
 		} else {
 			try {
-				open = new WorkspaceWindow(this, target.Root, activationToken);
+				open = new WorkspaceWindow(this, workspace, activationToken);
 			} catch (Exception ex) {
-				Log($"[weavie] opening {target.Root} failed: {ex}");
-				Tell("error", $"Couldn't open {target.Root}", ex.Message);
+				Log($"[weavie] opening {workspace.Label} failed: {ex}");
+				Tell("error", $"Couldn't open {workspace.Label}", ex.Message);
 				return;
 			}
 
 			_windows.Insert(0, open);
 		}
 
-		Recents.Add(target.Root);
-		if (target.File is { } file) {
+		Recents.Add(open.Workspace);
+		if (file is not null) {
 			open.RevealFile(file);
 		}
 
@@ -91,9 +92,9 @@ internal sealed partial class LinuxApp {
 		}
 	}
 
-	private async Task OpenAfterAsync(Task closing, OpenTarget target, string activationToken) {
+	private async Task OpenAfterAsync(Task closing, Workspace workspace, string? file, string activationToken) {
 		await closing.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-		Ui.Post(() => Open(target, activationToken));
+		Ui.Post(() => Open(workspace, file, activationToken));
 	}
 
 	// A launch, with the git worktree around each of its files already looked up: that runs git, so not on the main thread.

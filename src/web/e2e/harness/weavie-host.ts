@@ -1,9 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { Agent, get as httpGet, type OutgoingHttpHeaders } from "node:http";
 import { delimiter, join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { waitForWorkspace } from "../capture-workspace.mjs";
 import {
   type FakeInference,
@@ -22,7 +21,10 @@ export function headlessBuilt(): boolean {
 
 export interface WeavieHost {
   readonly url: string;
+  /** Opens the bridge. */
   readonly token: string;
+  /** Signs a browser in, which behind a runner is the runner's own token. */
+  readonly signInToken: string;
   readonly workspace: string;
   /** The isolated HOME the host runs under (WEAVIE_ROOT lives at `<home>/.weavie`). */
   readonly home: string;
@@ -38,15 +40,22 @@ export interface HeadlessHost extends WeavieHost {
   restart(): Promise<void>;
 }
 
+/** Signs the page's browser in to the host, as its sign-in page does. */
+export async function signIn(page: Page, weavie: WeavieHost): Promise<void> {
+  const answer = await page.request.post(new URL("/", weavie.url).href, {
+    form: { token: weavie.signInToken },
+    maxRedirects: 0,
+  });
+  if (answer.status() >= 400) {
+    throw new Error(`the host refused the sign-in (${answer.status()})`);
+  }
+}
+
 /** Restarts the host as a new process and signs the page back in to it. */
 export async function restartAndReconnect(page: Page, weavie: HeadlessHost): Promise<void> {
   await page.goto("about:blank");
   await weavie.restart();
-  const connect = await page.request.post(weavie.url, {
-    form: { token: weavie.token },
-    maxRedirects: 0,
-  });
-  expect(connect.status()).toBe(302);
+  await signIn(page, weavie);
   await page.goto(weavie.url);
 }
 
@@ -142,52 +151,6 @@ export function killProcessTree(proc: ChildProcess): Promise<void> {
     proc.once("error", onError);
     if (!exited) proc.kill("SIGINT");
   });
-}
-
-// A drained GET over a caller-owned keep-alive agent: draining returns the socket to the pool so the next
-// poll reuses it instead of opening a fresh loopback connection that leaks into Windows TIME_WAIT (#206).
-export function getOverAgent(
-  url: string,
-  agent: Agent,
-  headers: OutgoingHttpHeaders,
-): Promise<{ status: number; body: string }> {
-  return new Promise((resolve, reject) => {
-    const req = httpGet(url, { agent, headers }, (res) => {
-      let body = "";
-      res.setEncoding("utf8");
-      res.on("data", (chunk) => {
-        body += chunk;
-      });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
-      res.on("error", reject);
-    });
-    req.on("error", reject);
-  });
-}
-
-// Polls the host URL until it answers (any HTTP status), so callers connect only once the listener accepts.
-export async function waitForHttp(
-  url: string,
-  getLog: () => string,
-  timeoutMs: number,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
-  try {
-    for (;;) {
-      try {
-        await getOverAgent(url, agent, {});
-        return;
-      } catch {
-        if (Date.now() > deadline) {
-          throw new Error(`host never answered ${url}:\n${getLog()}`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-    }
-  } finally {
-    agent.destroy();
-  }
 }
 
 // Shared per-test scaffolding both transports need: an isolated HOME, a throwaway git workspace, both agent
@@ -353,6 +316,9 @@ export async function launchHeadless(options: LaunchOptions): Promise<HeadlessHo
       return running.url;
     },
     get token() {
+      return running.token;
+    },
+    get signInToken() {
       return running.token;
     },
     workspace: fake.workspace,

@@ -306,7 +306,8 @@ public sealed partial class HostCore {
 
 	/// <summary>
 	/// Reconciles the home repo's worktree registry against real git, then adds an UNLOADED slot for every existing
-	/// non-root worktree so it appears on the rail (faded) instead of leaking invisibly. Orphans are skipped.
+	/// non-root worktree so it appears on the rail (faded) instead of leaking invisibly. Orphans are skipped, and so
+	/// are the sessions of other workspaces.
 	/// </summary>
 	private async Task ReconcileWorktreesOnOpenAsync() {
 		if (Home.Worktrees is not { } worktrees || _sessions is null) {
@@ -315,8 +316,10 @@ public sealed partial class HostCore {
 
 		try {
 			var report = await worktrees.ReconcileAsync().ConfigureAwait(false);
+			var elsewhere = SessionStore.WorktreesOfOthers(new LocalFileSystem(), Id);
+			elsewhere.ExceptWith(_sessionStore.Items.Select(item => item.WorktreePath));
 			foreach (var status in report.Statuses) {
-				if (!status.Exists || status.IsPrimary) {
+				if (!status.Exists || status.IsPrimary || elsewhere.Contains(status.Path)) {
 					continue;
 				}
 
@@ -412,7 +415,7 @@ public sealed partial class HostCore {
 			|| _sessions?.Slots.Any(slot =>
 				string.Equals(slot.AgentProviderId, providerId, StringComparison.Ordinal)) == true;
 		// Only the home repo lists worktrees with no saved session; every other repo's are covered by their slots.
-		bool hasWorktree = Home.Worktrees?.Registry.Items.Any(item =>
+		bool hasWorktree = _home?.Worktrees?.Registry.Items.Any(item =>
 			string.Equals(item.AgentProviderId, providerId, StringComparison.Ordinal)) == true;
 		if (isDefault || isInferenceDefault || hasSession || hasWorktree) {
 			throw new InvalidOperationException(

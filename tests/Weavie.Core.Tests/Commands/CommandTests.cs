@@ -379,15 +379,15 @@ public sealed class CommandTests {
 	}
 
 	[Theory]
-	[InlineData(CoreCommands.OpenFolder, "$mod+Shift+o")]
-	[InlineData(CoreCommands.CloseWindow, "$mod+Shift+w")]
-	[InlineData(CoreCommands.Exit, "$mod+q")]
-	public void NativeShellCommands_AreGuardedAndBound(string id, string key) {
+	[InlineData(CoreCommands.OpenFolder, "opensFolders", "$mod+Shift+o")]
+	[InlineData(CoreCommands.CloseWindow, "nativeShell", "$mod+Shift+w")]
+	[InlineData(CoreCommands.Exit, "nativeShell", "$mod+q")]
+	public void NativeShellCommands_AreGuardedAndBound(string id, string when, string key) {
 		var command = CoreCommands.CreateRegistry().Require(id);
 
 		Assert.Equal(CommandLocation.Web, command.RunsIn);
 		Assert.Equal(CommandOwner.Client, command.Owner);
-		Assert.Equal("nativeShell", command.When);
+		Assert.Equal(when, command.When);
 		Assert.Equal(key, Assert.Single(command.DefaultKeybindings).Key);
 	}
 

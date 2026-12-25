@@ -7,7 +7,7 @@ internal static class WorkspaceConnectPage {
 			context,
 			"Enter the workspace token. This browser will remember it securely for future visits.",
 			"Workspace token",
-			"/index.html",
-			"/manifest.webmanifest",
+			"index.html",
+			TokenConnectPage.ManifestPath,
 			invalidToken);
 }

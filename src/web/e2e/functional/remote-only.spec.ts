@@ -15,11 +15,11 @@ test("the runner hands back a clean worker URL and token @remote", async ({ weav
 test("the worker rejects a bad transport token and accepts the issued one @remote", async ({
   weavie,
 }) => {
-  const origin = new URL(weavie.url).origin;
-  const bad = await fetch(`${origin}/weavie-bridge?token=deadbeefdeadbeef`);
+  const bridge = new URL("weavie-bridge", weavie.url).href;
+  const bad = await fetch(`${bridge}?token=deadbeefdeadbeef`);
   expect(bad.status).toBe(401);
 
-  const good = await fetch(`${origin}/weavie-bridge?token=${weavie.token}`);
+  const good = await fetch(`${bridge}?token=${weavie.token}`);
   expect(good.status).toBe(400);
 });
 

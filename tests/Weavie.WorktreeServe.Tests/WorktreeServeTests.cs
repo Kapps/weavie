@@ -30,7 +30,6 @@ public sealed class WorktreeServeTests {
 	[InlineData("--https-port", "0")]
 	[InlineData("--https-port", "not-a-port")]
 	[InlineData("--https-port", "443")]
-	[InlineData("--https-port", "8443")]
 	[InlineData("--unknown", "value")]
 	public void Invalid_options_fail_loudly(string name, string value) {
 		var (options, error) = WorktreeServeOptions.Resolve([name, value]);
@@ -44,16 +43,14 @@ public sealed class WorktreeServeTests {
 		var status = TailscaleServeStatus.Parse(
 			"""
 			{
-			  "TCP": { "443": { "HTTPS": true }, "8443": { "HTTPS": true } },
+			  "TCP": { "443": { "HTTPS": true } },
 			  "Web": {
-			    "box.tail.ts.net:443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:8800" } } },
-			    "box.tail.ts.net:8443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:8701" } } }
+			    "box.tail.ts.net:443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:8800" } } }
 			  }
 			}
 			""");
 
 		Assert.True(status.PortIsOccupied(443));
-		Assert.True(status.PortIsOccupied(8443));
 		Assert.False(status.PortIsOccupied(10000));
 	}
 

@@ -617,7 +617,10 @@ public static partial class CoreCommands {
 	/// <summary>Open a different workspace folder via the native folder picker.</summary>
 	public const string OpenFolder = "weavie.workspace.openFolder";
 
-	/// <summary>Open a recent workspace folder from its absolute <c>path</c>.</summary>
+	/// <summary>Open a folder of a remote machine as a workspace, with no copy on this computer.</summary>
+	public const string OpenRemoteFolder = "weavie.workspace.openRemoteFolder";
+
+	/// <summary>Open a recent workspace from its <c>key</c>.</summary>
 	public const string OpenRecentWorkspace = "weavie.workspace.openRecent";
 
 	/// <summary>Close the current workspace window.</summary>
@@ -907,18 +910,29 @@ public static partial class CoreCommands {
 			DefaultKeybindings = [new CommandKeybinding { Key = "shift+f4" }],
 		});
 
-		// Open Folder + Open URL. Both web-handled: Open Folder posts the existing menu-action to the host's native
-		// picker; Open URL opens a web (iframe) tab. Open Folder takes $mod+Shift+O so $mod+O is free for Open URL.
+		// Both web-handled: Open Folder asks the desktop host for its native picker, and lists the machine's folders in a
+		// page served by a runner; Open URL opens a web (iframe) tab.
 		registry.Register(new CommandDefinition {
 			Id = OpenFolder,
 			Title = "Open Folder…",
 			RunsIn = CommandLocation.Web,
 			Owner = CommandOwner.Client,
 			Category = "File",
-			Description = "Open a different workspace folder (shows the native folder picker).",
+			Description = "Open another folder of this machine as a workspace.",
 			Aliases = ["open folder", "open workspace", "change folder", "pick folder"],
-			When = "nativeShell",
+			When = "opensFolders",
 			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+Shift+o" }],
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = OpenRemoteFolder,
+			Title = "Open Remote Folder…",
+			RunsIn = CommandLocation.Web,
+			Owner = CommandOwner.Client,
+			Category = "File",
+			Description = "Pick a remote machine and one of its folders, and open it as a workspace in its own window. Nothing is copied to this computer.",
+			Aliases = ["open remote folder", "remote workspace", "open folder on remote"],
+			When = "nativeShell",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -927,11 +941,11 @@ public static partial class CoreCommands {
 			RunsIn = CommandLocation.Web,
 			Owner = CommandOwner.Client,
 			Category = "File",
-			Description = "Open a recent workspace folder by absolute path.",
+			Description = "Open a workspace from the recent list.",
 			Aliases = ["open recent workspace", "recent folder"],
-			When = "nativeShell",
+			When = "opensFolders",
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"path\":{\"type\":\"string\",\"description\":\"Absolute workspace folder path\"}}",
+			ArgsSchemaJson = "{\"key\":{\"type\":\"string\",\"description\":\"Absolute workspace folder path, or the key of a remote one\"}}",
 		});
 
 		registry.Register(new CommandDefinition {

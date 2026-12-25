@@ -54,7 +54,7 @@ public sealed class WorkspaceAuthenticationTests {
 		var bootstrap = await client.GetAsync(host.Core.WorkspaceNativePageUrl);
 
 		Assert.Equal(HttpStatusCode.OK, bootstrap.StatusCode);
-		Assert.Contains("location.replace('/index.html')", await bootstrap.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+		Assert.Contains("location.replace('index.html')", await bootstrap.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 		Assert.Contains(bootstrap.Headers.GetValues("Set-Cookie"), value =>
 			value.Contains("HttpOnly", StringComparison.OrdinalIgnoreCase)
 			&& value.Contains("SameSite=Strict", StringComparison.OrdinalIgnoreCase));
@@ -66,10 +66,10 @@ public sealed class WorkspaceAuthenticationTests {
 	}
 
 	[Fact]
-	public async Task Only_cross_origin_dev_bootstrap_carries_a_media_transport_token() {
+	public async Task Only_cross_origin_dev_bootstrap_carries_a_transport_token() {
 		await using var host = await TestHost.StartAsync();
 
-		Assert.Contains("window.__WEAVIE_RESOURCE_BASE__ = \"/weavie-media\";", host.Core.BuildBootstrap(), StringComparison.Ordinal);
-		Assert.Contains("weavie-media?token=", host.Core.BuildCrossOriginBootstrap(), StringComparison.Ordinal);
+		Assert.Contains("window.__WEAVIE_ADDRESS__ = \"./\";", host.Core.BuildBootstrap(), StringComparison.Ordinal);
+		Assert.Contains($"window.__WEAVIE_ADDRESS__ = \"{host.Core.WorkspaceOrigin}/?token=", host.Core.BuildCrossOriginBootstrap(), StringComparison.Ordinal);
 	}
 }

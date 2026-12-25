@@ -6,13 +6,15 @@ namespace Weavie.Runner.Tests;
 // A runner update scenario: a version store, a fake supervised worker, and canned worker control replies.
 internal static class UpdateFixture {
 	internal static RunnerOptions Options() => new() {
-		WorkspaceRoot = Path.GetTempPath(),
 		HeadlessPath = "headless",
 		RunnerToken = "runner",
 	};
 
-	internal static BackendManager Manager(HttpClient http) =>
-		new(Options(), new HeadlessLauncher(() => "headless", "127.0.0.1", log: null), "127.0.0.1", http);
+	internal static HeadlessLauncher Launcher() => new(() => "headless", () => "http://127.0.0.1:8800", log: null);
+
+	internal static BackendManager Manager(HttpClient http) => Manager(Path.GetTempPath(), http);
+
+	internal static BackendManager Manager(string? workspace, HttpClient http) => new(Options(), workspace, Launcher(), http);
 
 	// A store whose confirmed build <paramref name="build"/> is the one the worker runs before the update.
 	internal static VersionStore StoreRunning(TempDirectory root, int build) {
@@ -27,17 +29,19 @@ internal static class UpdateFixture {
 		store.Stage(manifest, dir, $"sha256:{build}");
 	}
 
-	internal static Task StageBuildAsync(BackendManager manager, VersionStore store, TempDirectory root, int build) {
+	internal static Task StageBuildAsync(VersionStore store, TempDirectory root, int build) {
 		var (manifest, dir) = Extracted(root, build);
-		return manager.StageAsync(store, manifest, dir, $"sha256:{build}", CancellationToken.None);
+		return store.StageAsync(manifest, dir, $"sha256:{build}", CancellationToken.None);
 	}
 
 	private static (BundleManifest Manifest, string Dir) Extracted(TempDirectory root, int build) {
 		string worker = root.CreateDirectory("extracted", build.ToString(), "worker");
+		string version = Path.GetDirectoryName(worker)!;
 		File.WriteAllText(Path.Combine(worker, "Weavie.Headless.dll"), "bin");
-		return (
-			new BundleManifest { BuildNumber = build, SpawnContract = RunnerIdentity.SpawnContract },
-			Path.GetDirectoryName(worker)!);
+		File.WriteAllText(
+			Path.Combine(version, "manifest.json"),
+			$$"""{ "buildNumber": {{build}}, "spawnContract": {{RunnerIdentity.SpawnContract}} }""");
+		return (new BundleManifest { BuildNumber = build, SpawnContract = RunnerIdentity.SpawnContract }, version);
 	}
 
 	// Replaces the manager's worker with a supervised fake that records the staged build each launch spawns.
@@ -52,7 +56,7 @@ internal static class UpdateFixture {
 				launches.Add(launch);
 			},
 			() => { },
-			new SupervisionOptions { Policy = RestartPolicy.OnFailure, HealthyAfter = TimeSpan.Zero },
+			new SupervisionOptions { Policy = RestartPolicy.OnFailure, HealthyAfter = TimeSpan.Zero, MaxRestartsInWindow = 0 },
 			log: null,
 			clock: null);
 		backend.Supervisor.Start();

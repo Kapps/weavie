@@ -5,37 +5,31 @@ using Weavie.Core.Processes;
 namespace Weavie.Runner;
 
 /// <summary>
-/// Owns and supervises the single multi-session <see cref="WorkspaceBackend"/> worker on demand. Worktree
-/// sessions live inside the worker's shared <c>HostCore</c>, so the manager provisions + auths the backend,
-/// not individual sessions. See docs/specs/remote-sessions.md.
+/// Owns and supervises one workspace's <see cref="WorkspaceBackend"/> worker. Worktree sessions live inside the
+/// worker's shared <c>HostCore</c>, so the manager provisions + auths the backend, not individual sessions.
+/// <see cref="RunnerWorkspaces"/> keeps one per open workspace. See docs/specs/remote-sessions.md.
 /// </summary>
 public sealed partial class BackendManager : IAsyncDisposable {
 	private readonly RunnerOptions _options;
+	private readonly string? _workspaceRoot;
 	private readonly HeadlessLauncher _launcher;
-	// The address workers listen on (loopback), doubling as the host the update flow's control
-	// requests (drain / status) connect to.
-	private readonly string _workerHost;
 	private readonly string _workerToken;
 	private readonly HttpClient _http;
 	private readonly object _gate = new();
 	private WorkspaceBackend? _backend;
 
-	/// <summary>
-	/// Creates a manager that provisions workers per <paramref name="options"/>, reaching each worker's
-	/// control endpoints at <paramref name="workerHost"/> (the bind address the launcher spawns them on).
-	/// </summary>
-	public BackendManager(RunnerOptions options, HeadlessLauncher launcher, string workerHost)
-		: this(options, launcher, workerHost, new HttpClient()) { }
+	/// <summary>Creates the manager of the worker that serves <paramref name="workspaceRoot"/>, or the home screen when null.</summary>
+	public BackendManager(RunnerOptions options, string? workspaceRoot, HeadlessLauncher launcher)
+		: this(options, workspaceRoot, launcher, new HttpClient()) { }
 
-	internal BackendManager(RunnerOptions options, HeadlessLauncher launcher, string workerHost, HttpClient http) {
+	internal BackendManager(RunnerOptions options, string? workspaceRoot, HeadlessLauncher launcher, HttpClient http) {
 		ArgumentNullException.ThrowIfNull(options);
 		ArgumentNullException.ThrowIfNull(launcher);
-		ArgumentException.ThrowIfNullOrEmpty(workerHost);
 		ArgumentNullException.ThrowIfNull(http);
 		_options = options;
+		_workspaceRoot = workspaceRoot;
 		_launcher = launcher;
-		_workerHost = workerHost;
-		_workerToken = WorkerAccessToken.Derive(options.RunnerToken, options.WorkspaceRoot);
+		_workerToken = WorkerAccessToken.Derive(options.RunnerToken);
 		_http = http;
 		_healthMonitor = Task.Run(MonitorHealthAsync);
 	}
@@ -64,12 +58,8 @@ public sealed partial class BackendManager : IAsyncDisposable {
 			}
 
 			var backend = new WorkspaceBackend {
-				WorkspaceRoot = _options.WorkspaceRoot,
-				// A pinned port (secured modes) keeps the TLS-front mapping valid across worker restarts; otherwise
-				// grab a free one (local use, where nothing fronts a fixed port) — HeadlessLauncher repicks it
-				// for any launch that would find another listener already there.
-				Port = _options.WorkerPort ?? AllocatePort(),
-				PortIsPinned = _options.WorkerPort.HasValue,
+				WorkspaceRoot = _workspaceRoot,
+				Port = AllocatePort(),
 				Token = _workerToken,
 			};
 			backend.Supervisor = _launcher.BuildSupervisor(backend);

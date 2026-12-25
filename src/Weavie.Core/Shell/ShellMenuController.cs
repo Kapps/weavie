@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Weavie.Core.Workspaces;
 
 namespace Weavie.Core.Shell;
 
@@ -14,7 +15,7 @@ public sealed class ShellMenuController {
 
 	/// <summary>Handles a <c>window.menu</c> payload: open folder / open recent / close window / exit.</summary>
 	public void HandleMenuAction(JsonElement message) {
-		if (!ShellProtocol.TryParseMenuAction(message, out var command, out string? path)) {
+		if (!ShellProtocol.TryParseMenuAction(message, out var command, out var recent)) {
 			return;
 		}
 
@@ -23,8 +24,8 @@ public sealed class ShellMenuController {
 				_actions.ShowOpenFolderPicker();
 				break;
 			case MenuCommand.OpenRecent:
-				if (!string.IsNullOrEmpty(path)) {
-					_actions.OpenWorkspace(path);
+				if (recent is not null) {
+					_actions.OpenWorkspace(recent);
 				}
 
 				break;

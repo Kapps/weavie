@@ -15,7 +15,6 @@ import type {
   AgentControlAxis,
   AgentControlOption,
   AgentRoleEntry,
-  BackendEndpoint,
   BackendInfo,
   PullRequestInfo,
 } from "./messaging/protocol-types";
@@ -27,6 +26,7 @@ import {
   initWebSocketCodec,
   WEBSOCKET_PING,
 } from "./messaging/websocket-codec";
+import { type BackendAddress, bridgeUrl, OWN_ADDRESS, workerUrl } from "./messaging/worker-url";
 import { clearNotification, notify } from "./notify/notify";
 
 export { ClientSession, HostConnection } from "./messaging/host-connection";
@@ -43,6 +43,8 @@ type BackendDisconnectedHandler = (backendId: string) => void;
 
 interface BridgeTransport {
   send(json: string): void;
+  /** Checks the connection now instead of at the next retry. */
+  recheck(): void;
   dispose(): void;
 }
 
@@ -68,13 +70,24 @@ const installedHostFeatures = new Map<
 >();
 const [backendList, setBackendList] = createSignal<BackendInfo[]>([]);
 const [selected, setSelected] = createSignal<ClientSession | null>(null);
-const [resourceBases, setResourceBases] = createSignal<Record<string, string>>({});
+const [backendAddresses, setBackendAddresses] = createSignal<Record<string, BackendAddress>>({});
+const [workspaceMachine, setWorkspaceMachine] = createSignal<string | null>(null);
 type SelectionLocation = NonNullable<HomeHello["rail"]["selected"]>;
 const [preferredSelection, setPreferredSelection] = createSignal<SelectionLocation | null>(null);
 const [localSelectionReady, setLocalSelectionReady] = createSignal(false);
 let selectionChosenBeforeRestore = false;
 
 export const connectedBackends = backendList;
+/** The backend id of the remote machine added as `name`. */
+export const remoteBackendId = (name: string): string => `remote:${name}`;
+/** The backend that has the folder this window is opened on: the page's own host, unless the folder is on a remote machine. */
+export const workspaceBackendId = (): string => {
+  const machine = workspaceMachine();
+  return machine === null ? LOCAL_BACKEND_ID : remoteBackendId(machine);
+};
+/** The backends whose sessions this window can hold. This computer isn't one when it has no copy of the folder. */
+export const sessionBackends = (): BackendInfo[] =>
+  backendList().filter((backend) => !backend.isLocal || workspaceMachine() === null);
 /** The session on screen: where a render or a command starts. `lint/selected-session.grit` limits who reads it. */
 export const selectedSession = selected;
 /** Whether `session` is the one on screen. Selection gates rendering; it never names an action's target. */
@@ -94,9 +107,9 @@ export function selectionRestored(): boolean {
     (preferred === null || sameSelection(preferred, selectionLocation(owner)))
   );
 }
-/** The backend a session belongs to; the page's own host with no session. */
+/** The backend a session belongs to; the one with the window's folder with no session. */
 export const backendIdOf = (session: ClientSession | null): string =>
-  session?.connection.id ?? LOCAL_BACKEND_ID;
+  session?.connection.id ?? workspaceBackendId();
 export const activeBackendId = (): string => backendIdOf(selected());
 
 export function clientSession(backendId: string, slot: string): ClientSession | undefined {
@@ -282,7 +295,7 @@ function removeHostFeatures(connection: HostConnection): void {
 }
 
 function defaultSession(): ClientSession | null {
-  return hostConnection(LOCAL_BACKEND_ID)?.sessions[0] ?? null;
+  return hostConnection(workspaceBackendId())?.sessions[0] ?? null;
 }
 
 function selectionLocation(session: ClientSession): SelectionLocation {
@@ -319,6 +332,7 @@ function rememberSelection(session: ClientSession): void {
 }
 
 function restoreSelection(hello: HostHello): void {
+  setWorkspaceMachine(homeHello(hello).workspace.machine);
   if (!selectionChosenBeforeRestore) {
     setPreferredSelection(homeHello(hello).rail.selected);
   }
@@ -424,7 +438,8 @@ function commitSelection(session: ClientSession | null): void {
   }
 }
 
-export type BackendPhase = "connecting" | "online" | "reconnecting";
+/** `unopened`: the machine answers, but has no folder for this window's workspace yet. */
+export type BackendPhase = "connecting" | "online" | "reconnecting" | "unopened";
 
 const [phases, setPhases] = createSignal<Map<string, BackendPhase>>(new Map());
 const phaseListeners = new Set<(backendId: string, phase: BackendPhase) => void>();
@@ -499,6 +514,8 @@ function createConnection(
   connection.onCatalog(reconcileSessions);
   connection.onHello((hello) => {
     if (connection.isLocal) {
+      // In a browser the person is elsewhere, so the machine goes by its own name.
+      if (browserHostedShell) renameBackend(id, hello.device.name);
       restoreSelection(hello);
       flushLogs();
     }
@@ -521,6 +538,14 @@ function addBackend(info: BackendInfo, transport: BridgeTransport): Backend {
   }
   setBackendList([...backends.values()].map((candidate) => candidate.info));
   return backend;
+}
+
+function renameBackend(id: string, name: string): void {
+  const backend = backends.get(id);
+  if (backend !== undefined && backend.info.name !== name) {
+    backend.info = { ...backend.info, name };
+    setBackendList([...backends.values()].map((candidate) => candidate.info));
+  }
 }
 
 function receiveRaw(backendId: string, raw: string): void {
@@ -814,13 +839,17 @@ export function resolvePullRequest(
   return session.feature("pullRequests").request("resolve", target, signal);
 }
 
-export function sessionResourceUrl(session: ClientSession, resource: string): URL {
-  const base = resourceBases()[session.connection.id];
-  if (base === undefined) {
+function backendUrl(session: ClientSession, route: string): URL {
+  const address = backendAddresses()[session.connection.id];
+  if (address === undefined) {
     throw new Error("The session resource origin is unavailable.");
   }
-  const url = new URL(base, window.location.href);
-  url.pathname = resource;
+  return workerUrl(address, route);
+}
+
+/** `resource`, a route of the session's workspace server without a leading slash, for this session. */
+export function sessionResourceUrl(session: ClientSession, resource: string): URL {
+  const url = backendUrl(session, resource);
   url.searchParams.set("slot", session.address.slot);
   url.searchParams.set("incarnation", session.address.incarnation);
   return url;
@@ -831,12 +860,10 @@ export function mediaResourceUrl(
   path: string,
   revision: number,
 ): string | null {
-  const base = resourceBases()[session.connection.id];
-  if (base === undefined) {
+  if (backendAddresses()[session.connection.id] === undefined) {
     return null;
   }
-  const url = new URL(base, window.location.href);
-  url.pathname = `${url.pathname.replace(/\/$/, "")}/${encodeURIComponent(basename(path))}`;
+  const url = backendUrl(session, `weavie-media/${encodeURIComponent(basename(path))}`);
   url.searchParams.set("session", session.address.incarnation);
   url.searchParams.set("path", path);
   url.searchParams.set("rev", revision.toString());
@@ -853,15 +880,10 @@ export async function grantHtmlPreview(
   session: ClientSession,
   path: string,
 ): Promise<PreviewGrant> {
-  const resourceBase = resourceBases()[session.connection.id];
-  if (resourceBase === undefined) {
-    throw new Error("The session resource origin is unavailable.");
-  }
   const granted: PreviewGrant = await session.feature("files").request("previewGrant", { path });
-  return {
-    ...granted,
-    base: new URL(granted.base, new URL(resourceBase, window.location.href)).href,
-  };
+  const base = backendUrl(session, granted.base);
+  base.search = "";
+  return { ...granted, base: base.href };
 }
 
 export function releaseHtmlPreview(session: ClientSession, grant: string): void {
@@ -920,8 +942,13 @@ class NativeTransport implements BridgeTransport {
     throw new Error("The native host bridge is unavailable.");
   }
 
+  recheck(): void {}
+
   dispose(): void {}
 }
+
+/** Finds a backend's current address, or null while the machine has no folder for this window's workspace. */
+type AddressResolver = (signal: AbortSignal) => Promise<BackendAddress | null>;
 
 const connectionNotificationKey = (backendId: string): string => `connection:${backendId}`;
 
@@ -938,7 +965,7 @@ class WebSocketTransport implements BridgeTransport {
   constructor(
     private readonly backendId: string,
     private readonly label: string,
-    private readonly resolveEndpoint: (signal: AbortSignal) => Promise<BackendEndpoint>,
+    private readonly resolveAddress: AddressResolver,
   ) {
     setBackendPhase(backendId, "connecting");
   }
@@ -955,7 +982,7 @@ class WebSocketTransport implements BridgeTransport {
     if (socket?.readyState !== WebSocket.OPEN) {
       if (attempt?.closed) {
         // Deferred so the caller's own failure lands before its other requests are rejected.
-        queueMicrotask(() => this.lose(attempt, "found closed"));
+        queueMicrotask(() => this.lose(attempt, "found closed", null));
       }
       throw new Error(`${this.label} is not connected.`);
     }
@@ -986,23 +1013,36 @@ class WebSocketTransport implements BridgeTransport {
     this.attempt += 1;
     this.attemptStartedMs = performance.now();
     const attempt = new WebSocketAttempt(this.resetHiddenIdle, (lost, reason) =>
-      this.lose(lost, reason),
+      this.lose(lost, reason, null),
     );
     this.current = attempt;
-    void Promise.all([this.resolveEndpoint(attempt.abort.signal), initWebSocketCodec()])
-      .then(([endpoint]) => {
-        if (this.current === attempt) {
-          attempt.progress();
-          setResourceBase(this.backendId, endpoint.resourceBase);
-          this.open(attempt, endpoint.bridgeUrl);
+    void Promise.all([this.resolveAddress(attempt.abort.signal), initWebSocketCodec()])
+      .then(([address]) => {
+        if (this.current !== attempt) {
+          return;
         }
+        if (address === null) {
+          this.park(attempt);
+          return;
+        }
+        attempt.progress();
+        setBackendAddress(this.backendId, address);
+        this.open(attempt, bridgeUrl(address));
       })
       .catch((error: unknown) => {
         if (this.current === attempt) {
           reportError(this.backendId, error);
-          this.lose(attempt, `couldn't start: ${errorText(error)}`);
+          this.lose(attempt, `couldn't start: ${errorText(error)}`, errorText(error));
         }
       });
+  }
+
+  // Waits for a folder to be picked on the machine: the next recheck asks again.
+  private park(attempt: WebSocketAttempt): void {
+    this.current = null;
+    attempt.end();
+    setBackendPhase(this.backendId, "unopened");
+    clearNotification(connectionNotificationKey(this.backendId));
   }
 
   private open(attempt: WebSocketAttempt, url: string): void {
@@ -1027,7 +1067,7 @@ class WebSocketTransport implements BridgeTransport {
             attempt.helloAnswered();
           }
         })
-        .catch((error: unknown) => this.lose(attempt, `hello failed: ${errorText(error)}`));
+        .catch((error: unknown) => this.lose(attempt, `hello failed: ${errorText(error)}`, null));
     };
     socket.onmessage = (event: MessageEvent): void => {
       if (this.current === attempt) {
@@ -1046,7 +1086,7 @@ class WebSocketTransport implements BridgeTransport {
           }
         } catch (error) {
           reportError(this.backendId, error);
-          this.lose(attempt, "sent an unreadable message");
+          this.lose(attempt, "sent an unreadable message", null);
         }
       }
     };
@@ -1054,6 +1094,7 @@ class WebSocketTransport implements BridgeTransport {
       this.lose(
         attempt,
         `closed (code ${event.code}${event.reason === "" ? "" : ` ${event.reason}`})`,
+        null,
       );
     socket.onerror = (): void => socket.close();
   }
@@ -1073,7 +1114,7 @@ class WebSocketTransport implements BridgeTransport {
     }
   };
 
-  private readonly recheck = (): void => {
+  readonly recheck = (): void => {
     if (this.current === null) {
       clearTimeout(this.reconnectTimer);
       this.connect();
@@ -1082,8 +1123,9 @@ class WebSocketTransport implements BridgeTransport {
     }
   };
 
-  // The one way a connection ends: it never waits for the browser's close event, which may not come.
-  private lose(attempt: WebSocketAttempt, event: string): void {
+  // The one way a connection ends: it never waits for the browser's close event, which may not come. `reason` is what
+  // the person is told when it is more than a dropped link.
+  private lose(attempt: WebSocketAttempt, event: string, reason: string | null): void {
     if (this.current !== attempt) {
       return;
     }
@@ -1094,11 +1136,12 @@ class WebSocketTransport implements BridgeTransport {
     this.messages.reset();
     hostConnection(this.backendId)?.transportDropped();
     setBackendPhase(this.backendId, "reconnecting");
+    const problem = this.opened
+      ? `Lost connection to ${this.label}. Reconnecting…`
+      : `Can't reach ${this.label}. Retrying…`;
     notify(
       this.opened ? "error" : "warn",
-      this.opened
-        ? `Lost connection to ${this.label}. Reconnecting…`
-        : `Can't reach ${this.label}. Retrying…`,
+      reason === null ? problem : `${reason.replace(/\.$/, "")}. Retrying…`,
       connectionNotificationKey(this.backendId),
     );
     if (retryNow) {
@@ -1111,43 +1154,49 @@ class WebSocketTransport implements BridgeTransport {
   }
 }
 
-function setResourceBase(backendId: string, resourceBase: string): void {
-  setResourceBases((current) => ({ ...current, [backendId]: resourceBase }));
+function setBackendAddress(backendId: string, address: BackendAddress): void {
+  setBackendAddresses((current) => ({ ...current, [backendId]: address }));
 }
 
-function resolveBridgeEndpoint(): BackendEndpoint | null {
+function ownAddress(): BackendAddress | null {
   const override = new URLSearchParams(window.location.search).get("weavie-bridge");
   const configured = override ?? window.__WEAVIE_BRIDGE_WS__ ?? "";
-  if (configured === "") {
-    return null;
+  if (configured === "" || configured === "auto") {
+    return configured === "" ? null : OWN_ADDRESS;
   }
-  if (configured === "auto") {
-    const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
-    return {
-      bridgeUrl: `${scheme}//${window.location.host}/weavie-bridge`,
-      resourceBase:
-        window.__WEAVIE_RESOURCE_BASE__ ??
-        `${window.location.protocol}//${window.location.host}/weavie-media`,
-    };
-  }
-  const bridge = new URL(configured);
-  const resource = new URL(configured);
-  resource.protocol = bridge.protocol === "wss:" ? "https:" : "http:";
-  resource.pathname = "/weavie-media";
-  return { bridgeUrl: configured, resourceBase: resource.toString() };
+  const root = new URL(configured);
+  root.protocol = root.protocol === "wss:" ? "https:" : "http:";
+  root.pathname = "/";
+  return root.href;
 }
 
-export function connectBackend(
-  id: string,
-  name: string,
-  resolveEndpoint: (signal: AbortSignal) => Promise<BackendEndpoint>,
-): void {
+export function connectBackend(id: string, name: string, resolveAddress: AddressResolver): void {
   if (backends.has(id)) {
     return;
   }
-  const transport = new WebSocketTransport(id, name, resolveEndpoint);
+  const transport = new WebSocketTransport(id, name, resolveAddress);
   addBackend({ id, name, isLocal: false }, transport);
   transport.start();
+}
+
+/** Connects `id` again now, which finds the folder just picked on its machine. */
+export function recheckBackend(id: string): void {
+  setBackendPhase(id, "connecting");
+  backends.get(id)?.transport.recheck();
+}
+
+/** Resolves once the connection just started to `id` works, waits for a folder, or fails. */
+export function backendSettled(id: string): Promise<void> {
+  return new Promise((resolve) => {
+    const settle = (): void => {
+      if (backendPhase(id) !== "connecting") {
+        off();
+        resolve();
+      }
+    };
+    const off = onBackendPhase(settle);
+    settle();
+  });
 }
 
 export function disconnectBackend(id: string): void {
@@ -1168,7 +1217,7 @@ export function disconnectBackend(id: string): void {
       rememberSelection(fallback);
     }
   }
-  setResourceBases((current) => {
+  setBackendAddresses((current) => {
     const { [id]: _removed, ...rest } = current;
     return rest;
   });
@@ -1199,20 +1248,20 @@ function reportError(backendId: string, error: unknown): void {
   let transport: BridgeTransport | null = null;
   if (window.__weaviePostMessage !== undefined) {
     transport = new NativeTransport();
-    if (window.__WEAVIE_RESOURCE_BASE__ !== undefined) {
-      setResourceBase(LOCAL_BACKEND_ID, window.__WEAVIE_RESOURCE_BASE__);
+    if (window.__WEAVIE_ADDRESS__ !== undefined) {
+      setBackendAddress(LOCAL_BACKEND_ID, window.__WEAVIE_ADDRESS__);
     }
   } else {
-    const endpoint = resolveBridgeEndpoint();
-    if (endpoint !== null) {
+    const address = ownAddress();
+    if (address !== null) {
       transport = new WebSocketTransport(LOCAL_BACKEND_ID, "the Weavie host", () =>
-        Promise.resolve(endpoint),
+        Promise.resolve(address),
       );
       browserHostedShell = true;
     }
   }
   if (transport !== null) {
-    addBackend({ id: LOCAL_BACKEND_ID, name: "default", isLocal: true }, transport);
+    addBackend({ id: LOCAL_BACKEND_ID, name: "Local", isLocal: true }, transport);
     if (transport instanceof WebSocketTransport) {
       transport.start();
     }

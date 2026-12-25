@@ -17,13 +17,21 @@ namespace Weavie.Hosting;
 // on-disk state is keyed by its own root, never by the workspace. See docs/specs/multi-repo-workspaces.md.
 public sealed partial class HostCore {
 	private readonly ConcurrentDictionary<WorkspaceId, Repo> _repos = new();
+	private Repo? _home;
 	private string? _homeMainWorktree;
 
 	/// <summary>The home folder's repo: where a session started from no session is created.</summary>
-	private Repo Home {
-		get => field ?? throw new InvalidOperationException("The workspace has not started.");
-		set;
-	}
+	private Repo Home => _home ?? throw new InvalidOperationException($"The workspace in {HomeFolder} has not started.");
+
+	/// <summary>The home folder's repo when this computer has it.</summary>
+	private IEnumerable<string> HomeRoot => _home is { } home ? [home.Root] : [];
+
+	// Read again each time it's asked for: the user can add an origin while the window is open.
+	private async Task<string?> ReadOriginAsync(CancellationToken ct) => Origin = Workspace switch {
+		Workspace.Local local => await new WorkspaceFolders(new LocalFileSystem(), new GitService()).OriginAsync(local.Folder, ct).ConfigureAwait(false),
+		Workspace.Remote remote => remote.Origin,
+		_ => null,
+	};
 
 	/// <summary>What a page shows of a repo, keyed by its root: sent whole at hello, then per value as each changes.</summary>
 	internal sealed record RepoState(
@@ -38,14 +46,14 @@ public sealed partial class HostCore {
 	// The home folder's, then by name every repo the workspace has had sessions in that is still on disk.
 	private KnownRepo[] KnownRepos() {
 		string[] named = RepoRoots();
-		return [.. _sessionStore.Repos.Where(Directory.Exists).Append(Home.Root).Distinct(PathIdentity.Comparer)
+		return [.. _sessionStore.Repos.Where(Directory.Exists).Concat(HomeRoot).Distinct(PathIdentity.Comparer)
 			.Select(root => new KnownRepo(root, RepoLabel(root, named)))
-			.OrderByDescending(repo => repo.Repo == Home.Root).ThenBy(repo => repo.Label, StringComparer.OrdinalIgnoreCase)];
+			.OrderByDescending(repo => repo.Repo == _home?.Root).ThenBy(repo => repo.Label, StringComparer.OrdinalIgnoreCase)];
 	}
 
 	// Every repo a name has to tell apart: the home folder's, the remembered ones, and those of the sessions.
 	private string[] RepoRoots() => [.. (_sessions?.Slots ?? []).Select(slot => slot.Repo.Root)
-		.Concat(_sessionStore.Repos).Append(Home.Root).Distinct(PathIdentity.Comparer)];
+		.Concat(_sessionStore.Repos).Concat(HomeRoot).Distinct(PathIdentity.Comparer)];
 
 	private void PublishKnownRepos() =>
 		_messages.Host.Feature("repos").Publish("known", WireJson.Default.KnownRepoArray, KnownRepos());

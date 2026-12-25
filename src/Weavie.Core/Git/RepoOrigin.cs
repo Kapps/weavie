@@ -4,7 +4,7 @@ namespace Weavie.Core.Git;
 public static class RepoOrigin {
 	/// <summary>Whether <paramref name="a"/> and <paramref name="b"/> name one repo, over any protocol; false when either is missing.</summary>
 	public static bool Same(string? a, string? b) =>
-		Key(a) is { } key && string.Equals(key, Key(b), StringComparison.OrdinalIgnoreCase);
+		Identity(a) is { } identity && identity == Identity(b);
 
 	/// <summary>The folder name <c>git clone</c> gives <paramref name="origin"/>.</summary>
 	public static string FolderName(string origin) {
@@ -18,6 +18,9 @@ public static class RepoOrigin {
 		var (scheme, authority, path) = Split(origin);
 		return scheme.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? $"{scheme}://{Host(authority)}{path}" : origin;
 	}
+
+	/// <summary>What <see cref="Same"/> origins share and others don't, or null for none.</summary>
+	internal static string? Identity(string? origin) => Key(origin)?.ToUpperInvariant();
 
 	private static string? Key(string? origin) {
 		if (string.IsNullOrWhiteSpace(origin)) return null;

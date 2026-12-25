@@ -48,7 +48,7 @@ test.describe("native in-process bridge contract", () => {
     const settings = { agentDefaults: MOCK_AGENT_DEFAULTS, deviceSettings: MOCK_DEVICE_SETTINGS };
     await page.addInitScript(
       (defaults: Pick<HostHello, "agentDefaults"> & Pick<HomeHello, "deviceSettings">) => {
-        window.__WEAVIE_RESOURCE_BASE__ = `${window.location.origin}/weavie-media`;
+        window.__WEAVIE_ADDRESS__ = "./";
         interface Address {
           slot: string;
           incarnation: string;
@@ -161,6 +161,7 @@ test.describe("native in-process bridge contract", () => {
                 },
                 reviewOverview: { collapsed: [] },
                 deviceSettings: defaults.deviceSettings,
+                workspace: { machine: null, switches: false },
               },
               repos: [],
               knownRepos: [{ repo: "/workspace", label: "workspace" }],

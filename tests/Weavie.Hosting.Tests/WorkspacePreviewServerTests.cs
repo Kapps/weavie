@@ -218,7 +218,7 @@ public sealed class WorkspacePreviewServerTests {
 
 	private static async Task<(string Grant, string Base)> GrantAsync(TestHost host, HostSession session, string path) {
 		var granted = await host.SessionRequestAsync<JsonElement>(session, "files", "previewGrant", new { path });
-		return (granted.GetProperty("grant").GetString()!, host.Core.WorkspaceOrigin + granted.GetProperty("base").GetString());
+		return (granted.GetProperty("grant").GetString()!, $"{host.Core.WorkspaceOrigin}/" + granted.GetProperty("base").GetString());
 	}
 
 	private static async Task AssertMissingAsync(string url) {

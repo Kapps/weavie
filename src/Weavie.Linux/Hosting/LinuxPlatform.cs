@@ -42,7 +42,7 @@ internal sealed class LinuxPlatform : IHostPlatform {
 
 	public HostTransport Transport => HostTransport.Local;
 
-	public IReadOnlyList<string> Recents => _recents.Items;
+	public IReadOnlyList<Workspace> Recents => _recents.Items;
 
 	public event Action? RecentsChanged {
 		add => _recents.Changed += value;

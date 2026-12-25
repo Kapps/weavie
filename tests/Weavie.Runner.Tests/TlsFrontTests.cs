@@ -10,60 +10,47 @@ namespace Weavie.Runner.Tests;
 /// </summary>
 public sealed class TlsFrontTests {
 	private static RunnerOptions Options(TlsMode mode) => new() {
-		WorkspaceRoot = "/repo",
 		HeadlessPath = "/headless.dll",
 		RunnerToken = "rtok",
 		Tls = mode,
 	};
 
-	private static WorkspaceBackend Backend(int port, string token) => new() {
-		WorkspaceRoot = "/repo",
-		Port = port,
-		PortIsPinned = false,
-		Token = token,
-	};
-
 	[Fact]
-	public void Static_none_builds_loopback_http_url() {
+	public void Static_none_names_the_loopback_address() {
 		var front = new StaticFront(Options(TlsMode.None));
-		Assert.Equal("127.0.0.1", front.WorkerBindAddress);
-		Assert.Equal("http://boxhost:5555/index.html", front.WorkerPageUrl("boxhost", Backend(5555, "tok")));
+		Assert.Equal("127.0.0.1", front.BindAddress);
+		Assert.Equal("http://127.0.0.1:5555", front.RegisterUrl(5555));
 	}
 
 	[Fact]
-	public void Static_proxy_builds_https_url_from_public_host() {
-		var options = Options(TlsMode.Proxy) with { PublicHost = "weavie.example.com", WorkerHttpsPort = 8443 };
-		var front = new StaticFront(options);
-		Assert.Equal("127.0.0.1", front.WorkerBindAddress);
-		Assert.Equal("https://weavie.example.com:8443/index.html", front.WorkerPageUrl("ignored", Backend(7000, "tok")));
+	public void Static_proxy_names_the_public_https_address() {
+		var front = new StaticFront(Options(TlsMode.Proxy) with { PublicHost = "weavie.example.com", HttpsPort = 8443 });
+		Assert.Equal("127.0.0.1", front.BindAddress);
+		Assert.Equal("https://weavie.example.com:8443", front.RegisterUrl(7000));
 	}
 
 	[Fact]
-	public void Tailscale_maps_both_ports_and_advertises_magicdns() {
+	public void Tailscale_maps_one_port_and_advertises_magicdns() {
 		var cli = new FakeTailscaleCli();
-		var options = Options(TlsMode.Tailscale) with { Port = 8800, WorkerPort = 8701, WorkerHttpsPort = 8443, ControlHttpsPort = 443 };
-		var front = new TailscaleServeFront(options, cli, log: null);
+		var front = new TailscaleServeFront(Options(TlsMode.Tailscale) with { Port = 8800 }, cli, log: null);
 
-		Assert.Contains(cli.Calls, c => c.SequenceEqual(["serve", "--bg", "--https=443", "http://127.0.0.1:8800"]));
-		Assert.Contains(cli.Calls, c => c.SequenceEqual(["serve", "--bg", "--https=8443", "http://127.0.0.1:8701"]));
+		Assert.Equal(["serve", "--bg", "--https=443", "http://127.0.0.1:8800"], Assert.Single(cli.Calls, c => c[0] == "serve"));
 		Assert.Equal("https://box.tnet.ts.net", front.RegisterUrl(8800)); // 443 omitted
-		Assert.Equal("https://box.tnet.ts.net:8443/index.html", front.WorkerPageUrl("ignored", Backend(1, "tok")));
 	}
 
 	[Fact]
-	public async Task Tailscale_clears_mappings_on_dispose() {
+	public async Task Tailscale_clears_its_mapping_on_dispose() {
 		var cli = new FakeTailscaleCli();
-		var front = new TailscaleServeFront(Options(TlsMode.Tailscale) with { WorkerPort = 8701 }, cli, log: null);
+		var front = new TailscaleServeFront(Options(TlsMode.Tailscale), cli, log: null);
 		await front.DisposeAsync();
 		Assert.Contains(cli.Calls, c => c.SequenceEqual(["serve", "--https=443", "off"]));
-		Assert.Contains(cli.Calls, c => c.SequenceEqual(["serve", "--https=8443", "off"]));
 	}
 
 	[Fact]
 	public void Tailscale_fails_loud_when_logged_out() {
 		var cli = new FakeTailscaleCli { StatusResult = new TailscaleResult(0, "{\"Self\":{}}", "") };
 		var ex = Assert.Throws<InvalidOperationException>(
-			() => new TailscaleServeFront(Options(TlsMode.Tailscale) with { WorkerPort = 8701 }, cli, log: null));
+			() => new TailscaleServeFront(Options(TlsMode.Tailscale), cli, log: null));
 		Assert.Contains("MagicDNS", ex.Message);
 	}
 
@@ -71,7 +58,7 @@ public sealed class TlsFrontTests {
 	public void Tailscale_fails_loud_when_serve_fails() {
 		var cli = new FakeTailscaleCli { ServeResult = new TailscaleResult(1, "", "HTTPS not enabled for this tailnet") };
 		var ex = Assert.Throws<InvalidOperationException>(
-			() => new TailscaleServeFront(Options(TlsMode.Tailscale) with { WorkerPort = 8701 }, cli, log: null));
+			() => new TailscaleServeFront(Options(TlsMode.Tailscale), cli, log: null));
 		Assert.Contains("serve", ex.Message);
 	}
 

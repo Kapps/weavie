@@ -17,14 +17,14 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 	// What there was to say before the page could show it; null once it can.
 	private List<(string Level, string Message)>? _early = [];
 
-	/// <summary>Opens a window onto <paramref name="root"/> at its saved size and starts loading the workspace.</summary>
-	internal WorkspaceWindow(LinuxApp app, string root, string? activationToken)
-		: base(app, $"{WorkspaceNaming.Label(root)} — weavie") {
+	/// <summary>Opens a window onto <paramref name="workspace"/> at its saved size and starts loading the workspace.</summary>
+	internal WorkspaceWindow(LinuxApp app, Workspace workspace, string? activationToken)
+		: base(app, $"{workspace.Label} — weavie") {
 		_notifications = app.Notifications.CreateChannel();
 		_core = new HostCore(
 			new LinuxPlatform(Bridge, app.Recents, this, _notifications),
 			app.Services,
-			root,
+			workspace,
 			WorkspaceHttpServerOptions.Native(LinuxApp.WebRoot),
 			UnavailableWorkspaceWebSocketBridge.Instance);
 
@@ -38,11 +38,11 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 		_ = LoadAsync();
 	}
 
-	/// <summary>The folder this window shows.</summary>
-	internal string Root => _core.HomeFolder;
+	/// <summary>What this window was opened on.</summary>
+	internal Workspace Workspace => _core.Workspace;
 
-	/// <summary>This window's workspace identity (path-derived), so opening its folder again finds it.</summary>
-	internal WorkspaceId Id => _core.Id;
+	/// <summary>Whether opening <paramref name="workspace"/> should come to this window.</summary>
+	internal bool Shows(Workspace workspace) => _core.Shows(workspace);
 
 	/// <summary>Reveals <paramref name="file"/> in this window once its page can show it.</summary>
 	internal void RevealFile(string file) => _core.RequestOpenPath(file);
@@ -58,7 +58,7 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 
 	void IShellMenuActions.ShowOpenFolderPicker() => PickFolder();
 
-	void IShellMenuActions.OpenWorkspace(string path) => App.Open(path);
+	void IShellMenuActions.OpenWorkspace(Workspace workspace) => App.Open(workspace);
 
 	void IShellMenuActions.CloseWindow() => App.Close(this, home: true);
 
@@ -92,6 +92,7 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 	private async Task LoadAsync() {
 		try {
 			await Task.Run(new WebAppLauncher(this, _core).LaunchBundleAsync).ConfigureAwait(false);
+			App.CloseReplaced(this);
 		} catch (Exception ex) {
 			App.ReportLoadFailure(this, ex);
 		}

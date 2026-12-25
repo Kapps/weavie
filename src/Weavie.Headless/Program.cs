@@ -3,6 +3,8 @@ using Weavie.Core;
 using Weavie.Core.Configuration;
 using Weavie.Core.Credentials;
 using Weavie.Core.Mcp;
+using Weavie.Core.Remote;
+using Weavie.Core.Workspaces;
 using Weavie.Headless;
 using Weavie.Hosting;
 using Weavie.Hosting.Desktop;
@@ -20,7 +22,8 @@ if (launch.Paths.Count > 0
 
 string wwwroot = WorkspaceHttpServerOptions.HeadlessWebRoot(AppContext.BaseDirectory);
 int port = ResolvePort(args);
-string workspaceOverride = ResolveWorkspace(args);
+string? runnerUrl = Argument(args, "--runner");
+string workspaceOverride = Argument(args, "--workspace") ?? Environment.GetEnvironmentVariable("WEAVIE_SERVE_WORKSPACE") ?? string.Empty;
 var (listen, listenError) = ListenMode.Resolve(args);
 if (listen is null) {
 	Console.Error.WriteLine($"[weavie-headless] {listenError}");
@@ -35,7 +38,11 @@ var dispatcher = new SerialUiDispatcher(ex => {
 	Environment.FailFast("weavie-headless: a dispatched UI action threw", ex);
 });
 var bridge = new WebSocketHostBridge();
-var services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), _ => NoDesktopUpdates.Instance);
+// A worker's token opens its runner too, and the runner that started it is how it reaches this machine's other folders.
+RemoteAgent? runner = runnerUrl is not null && listen is ListenMode.Remote { Token: var token }
+	? new RemoteAgent("this machine", runnerUrl, token)
+	: null;
+var services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), _ => NoDesktopUpdates.Instance, runner);
 if (Environment.GetEnvironmentVariable("WEAVIE_FAKE_PRS") is { Length: > 0 } fakePrsPath && File.Exists(fakePrsPath)) {
 	var fakePrs = FakePullRequests.FromFile(fakePrsPath);
 	services = services with { PullRequests = fakePrs, ReviewComments = fakePrs, PullRequestDiscussion = fakePrs };
@@ -45,9 +52,19 @@ if (Environment.GetEnvironmentVariable("WEAVIE_FAKE_NOTION") is { Length: > 0 } 
 	services = services with { Sources = FakeNotionSource.FromFile(fakeNotionPath) };
 }
 
-string workspace = !string.IsNullOrEmpty(workspaceOverride)
-	? workspaceOverride
-	: services.Settings.GetString(CoreSettings.Workspace) ?? Environment.CurrentDirectory;
+// A runner names the folder of every worker it starts but the one that serves the home screen.
+var workspace = runner is not null && workspaceOverride.Length == 0
+	? Workspace.None
+	: new Workspace.Local(!string.IsNullOrEmpty(workspaceOverride)
+		? workspaceOverride
+		: services.Settings.GetString(CoreSettings.Workspace) ?? Environment.CurrentDirectory);
+if (runner is not null) {
+	// Workers share the machine's Weavie folder, so each reports only its own crashes.
+	services = services with {
+		LastCrashFile = Path.Combine(WeaviePaths.WorkspaceDir(workspace.Id), "last-crash.log"),
+		PreviousCrashFile = Path.Combine(WeaviePaths.WorkspaceDir(workspace.Id), "previous-crash.log"),
+	};
+}
 var http = listen is ListenMode.Remote remote
 	? new WorkspaceHttpServerOptions(remote.Bind, port, remote.Token, wwwroot, true)
 	: WorkspaceHttpServerOptions.Loopback(port, wwwroot);
@@ -74,7 +91,7 @@ await using var instances = new InstanceServer(
 if (transport is HostTransport.Local) {
 	instances.TryStart();
 }
-Console.WriteLine($"[weavie-headless] workspace: {core.HomeFolder}");
+Console.WriteLine($"[weavie-headless] workspace: {(workspace is Workspace.Local ? workspace.Key : "none")}");
 Console.WriteLine($"[weavie-headless] token {core.WorkspaceAccessToken}");
 Console.WriteLine($"[weavie-headless] open  {core.WorkspacePageUrl}  in a browser");
 Console.Out.Flush();
@@ -111,12 +128,5 @@ static int ResolvePort(string[] args) {
 	return int.TryParse(Environment.GetEnvironmentVariable("WEAVIE_SERVE_PORT"), out int fromEnv) ? fromEnv : 8700;
 }
 
-static string ResolveWorkspace(string[] args) {
-	for (int i = 0; i < args.Length - 1; i++) {
-		if (args[i] == "--workspace") {
-			return args[i + 1];
-		}
-	}
-
-	return Environment.GetEnvironmentVariable("WEAVIE_SERVE_WORKSPACE") ?? string.Empty;
-}
+static string? Argument(string[] args, string name) =>
+	Array.IndexOf(args, name) is >= 0 and int index && index < args.Length - 1 ? args[index + 1] : null;

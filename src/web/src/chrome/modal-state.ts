@@ -5,51 +5,60 @@ interface ModalRequest {
   activate: () => void;
 }
 
-const pending: ModalRequest[] = [];
-let activeModal: ModalRequest | null = null;
+/** A modal's hold on the screen. */
+export interface ModalClaim {
+  /** Whether it is the modal the keyboard belongs to: shown, with no other opened over it. */
+  onTop(): boolean;
+  release(): void;
+}
 
-const activateNext = (): void => {
-  if (activeModal !== null) {
-    return;
-  }
-  activeModal = pending.shift() ?? null;
-  if (activeModal === null) {
-    setContext("modalOpen", false);
-    return;
-  }
+const pending: ModalRequest[] = [];
+// The modals on screen, topmost last: one taken from the queue, then those its own controls opened over it.
+const shown: ModalRequest[] = [];
+
+const show = (request: ModalRequest): void => {
+  shown.push(request);
   setContext("modalOpen", true);
   for (const listener of [...openedListeners]) {
     listener();
   }
-  activeModal.activate();
+  request.activate();
 };
 
-/** Queues a modal for the app's single slot and returns a cancellation/release function. */
-export function requestModal(activate: () => void): () => void {
+const claimOf = (request: ModalRequest): ModalClaim => ({
+  onTop: () => shown[shown.length - 1] === request,
+  release: () => {
+    for (const list of [pending, shown]) {
+      const index = list.indexOf(request);
+      if (index >= 0) list.splice(index, 1);
+    }
+    if (shown.length > 0) {
+      return;
+    }
+    const next = pending.shift();
+    if (next === undefined) setContext("modalOpen", false);
+    else show(next);
+  },
+});
+
+/** Shows a modal once no other is on screen. */
+export function requestModal(activate: () => void): ModalClaim {
   const request = { activate };
-  pending.push(request);
-  activateNext();
-  let registered = true;
-  return () => {
-    if (!registered) {
-      return;
-    }
-    registered = false;
-    if (activeModal === request) {
-      activeModal = null;
-      activateNext();
-      return;
-    }
-    const index = pending.indexOf(request);
-    if (index >= 0) {
-      pending.splice(index, 1);
-    }
-  };
+  if (shown.length === 0) show(request);
+  else pending.push(request);
+  return claimOf(request);
 }
 
-/** Whether a modal currently owns the app's modal slot. */
+/** Shows a modal now, over the one whose control opened it. */
+export function stackModal(activate: () => void): ModalClaim {
+  const request = { activate };
+  show(request);
+  return claimOf(request);
+}
+
+/** Whether a modal is on screen. */
 export function modalActive(): boolean {
-  return activeModal !== null;
+  return shown.length > 0;
 }
 
 /** Subscribes transient overlays that must dismiss when a modal opens. */

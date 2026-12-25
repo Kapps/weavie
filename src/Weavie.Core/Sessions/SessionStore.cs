@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Weavie.Core.Configuration;
 using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
+using Weavie.Core.Workspaces;
 
 namespace Weavie.Core.Sessions;
 
@@ -157,6 +158,25 @@ public sealed partial class SessionStore : JsonDocumentStore {
 			throw new FileNotFoundException("The session snapshot does not exist.", path);
 		}
 		return ParseSnapshot(fileSystem.ReadAllText(path));
+	}
+
+	/// <summary>The worktrees that workspaces other than <paramref name="own"/> have sessions in.</summary>
+	public static HashSet<string> WorktreesOfOthers(IFileSystem fileSystem, WorkspaceId own) {
+		ArgumentNullException.ThrowIfNull(fileSystem);
+		return new(
+			fileSystem.EnumerateDirectory(WeaviePaths.Workspaces)
+				.Where(entry => entry.IsDirectory && entry.Name != own.Value)
+				.SelectMany(entry => WorktreesIn(fileSystem, WeaviePaths.WorkspaceSessionsFile(new WorkspaceId(entry.Name)))),
+			PathIdentity.Comparer);
+	}
+
+	// A file that can't be read claims nothing; its own workspace reports it.
+	private static IEnumerable<string> WorktreesIn(IFileSystem fileSystem, string path) {
+		try {
+			return fileSystem.FileExists(path) ? ReadSnapshot(fileSystem, path).Items.Select(item => item.WorktreePath) : [];
+		} catch (JsonException) {
+			return [];
+		}
 	}
 
 	/// <summary>Atomically writes a complete, already-projected session snapshot.</summary>

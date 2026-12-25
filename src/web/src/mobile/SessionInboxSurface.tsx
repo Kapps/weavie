@@ -1,7 +1,7 @@
 import { X } from "lucide-solid";
 import { createEffect, createSignal, type JSX, onCleanup } from "solid-js";
 import { controlMenuOpen } from "../chrome/ControlMenu";
-import { modalActive, requestModal } from "../chrome/modal-state";
+import { type ModalClaim, modalActive, requestModal } from "../chrome/modal-state";
 
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -19,6 +19,7 @@ export function SessionInboxSurface(props: {
   let wasOpen = false;
   let generation = 0;
   const [modalClaimed, setModalClaimed] = createSignal(false);
+  let claim: ModalClaim | undefined;
   const desktopRequested = (): boolean => props.modalOpen && !props.compact;
   const desktopOpen = (): boolean => desktopRequested() && modalClaimed();
 
@@ -28,8 +29,8 @@ export function SessionInboxSurface(props: {
     );
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    // An open menu owns Escape and Tab: they close it or pick from it, never the whole surface.
-    if (!desktopOpen() || controlMenuOpen()) {
+    // An open menu or a dialog opened from here owns Escape and Tab.
+    if (!desktopOpen() || controlMenuOpen() || claim?.onTop() !== true) {
       return;
     }
     if (event.key === "Escape") {
@@ -67,10 +68,10 @@ export function SessionInboxSurface(props: {
     if (!desktopRequested()) {
       return;
     }
-    const cancelModal = requestModal(() => setModalClaimed(true));
+    claim = requestModal(() => setModalClaimed(true));
     onCleanup(() => {
       setModalClaimed(false);
-      cancelModal();
+      claim?.release();
     });
   });
 

@@ -4,6 +4,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using Weavie.Core.Mcp;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting;
 using Weavie.Win.Hosting;
 
@@ -23,7 +24,7 @@ internal sealed partial class WorkspaceWindow {
 
 	HostTransport IHostPlatform.Transport => HostTransport.Local;
 
-	IReadOnlyList<string> IHostPlatform.Recents => _app.Recents.Items;
+	IReadOnlyList<Workspace> IHostPlatform.Recents => _app.Recents.Items;
 
 	event Action? IHostPlatform.RecentsChanged {
 		add => _app.Recents.Changed += value;

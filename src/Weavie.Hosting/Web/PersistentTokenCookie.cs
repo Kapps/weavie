@@ -45,6 +45,14 @@ public sealed class PersistentTokenCookie {
 		});
 	}
 
+	/// <summary>Whether the request comes from a page this very address served, so a cookie sent along with it was meant.</summary>
+	public static bool OriginMatches(HttpContext context) {
+		ArgumentNullException.ThrowIfNull(context);
+		string origin = context.Request.Headers.Origin.ToString();
+		return origin.Length > 0
+			&& string.Equals(origin, $"{ExternalScheme(context)}://{context.Request.Host}", StringComparison.OrdinalIgnoreCase);
+	}
+
 	private static string ExternalScheme(HttpContext context) {
 		string forwarded = context.Request.Headers["X-Forwarded-Proto"].ToString();
 		return forwarded is "http" or "https" ? forwarded : context.Request.Scheme;

@@ -9,7 +9,7 @@ namespace Weavie.Runner;
 /// <summary>
 /// Polls the selected release channel for a newer runner bundle, stages it into the
 /// <see cref="VersionStore"/> (digest-verified, spawn-contract-checked), and asks the
-/// <see cref="BackendManager"/> to drain-and-swap the worker. The runner itself keeps executing its
+/// <see cref="RunnerWorkspaces"/> to drain-and-swap each worker. The runner itself keeps executing its
 /// version; only a restart picks the staged one up. See docs/specs/runner-auto-update.md.
 /// </summary>
 public sealed class UpdatePoller : IDisposable {
@@ -18,7 +18,7 @@ public sealed class UpdatePoller : IDisposable {
 	internal static readonly string AssetName = $"weavie-runner-{RuntimeInformation.RuntimeIdentifier}.tar.gz";
 
 	private readonly VersionStore _store;
-	private readonly BackendManager _backends;
+	private readonly RunnerWorkspaces _workspaces;
 	private readonly HttpClient _http;
 	private readonly Action<string> _log;
 	private readonly CancellationTokenSource _stop = new();
@@ -29,19 +29,19 @@ public sealed class UpdatePoller : IDisposable {
 	private string _phase = "idle";
 	private string? _detail;
 
-	/// <summary>Creates a poller over <paramref name="store"/>, updating <paramref name="backends"/>'s worker.</summary>
-	public UpdatePoller(RunnerOptions options, VersionStore store, BackendManager backends, Action<string> log)
-		: this(options, store, backends, log, new HttpClient()) { }
+	/// <summary>Creates a poller over <paramref name="store"/>, updating the workers of <paramref name="workspaces"/>.</summary>
+	public UpdatePoller(RunnerOptions options, VersionStore store, RunnerWorkspaces workspaces, Action<string> log)
+		: this(options, store, workspaces, log, new HttpClient()) { }
 
-	internal UpdatePoller(RunnerOptions options, VersionStore store, BackendManager backends, Action<string> log, HttpClient http) {
+	internal UpdatePoller(RunnerOptions options, VersionStore store, RunnerWorkspaces workspaces, Action<string> log, HttpClient http) {
 		ArgumentNullException.ThrowIfNull(options);
 		ArgumentNullException.ThrowIfNull(store);
-		ArgumentNullException.ThrowIfNull(backends);
+		ArgumentNullException.ThrowIfNull(workspaces);
 		ArgumentNullException.ThrowIfNull(log);
 		ArgumentNullException.ThrowIfNull(http);
 		_channel = options.UpdateChannel;
 		_store = store;
-		_backends = backends;
+		_workspaces = workspaces;
 		_log = log;
 		_http = http;
 		_http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("weavie-runner", RunnerIdentity.BuildNumber));
@@ -51,13 +51,18 @@ public sealed class UpdatePoller : IDisposable {
 		}
 	}
 
-	/// <summary>Starts the update loop: reconcile a boot mid-update, then poll now and every 15 minutes.</summary>
-	public void Start() => _ = Task.Run(async () => {
-		_log($"enabled — runner build {RunnerIdentity.BuildNumber}, polling {_channel.ToString().ToLowerInvariant()} every {PollInterval.TotalMinutes:0}m");
-		if (_store.StagedBuild is { } staged && staged != _store.ConfirmedGoodBuild) {
-			await GuardedAsync(() => _backends.ConfirmStagedWorkerAsync(_store, SetPhase, _stop.Token)).ConfigureAwait(false);
-		}
+	/// <summary>Polls now and every 15 minutes, and confirms an unconfirmed build on the next workspace that opens with it.</summary>
+	public void Start() {
+		_workspaces.Opened += worker => {
+			if (_store.StagedBuild is { } staged && staged != _store.ConfirmedGoodBuild) {
+				_ = GuardedAsync(() => _workspaces.ConfirmStagedWorkerAsync(worker, _store, _stop.Token));
+			}
+		};
+		_ = Task.Run(PollAsync);
+	}
 
+	private async Task PollAsync() {
+		_log($"enabled — runner build {RunnerIdentity.BuildNumber}, polling {_channel.ToString().ToLowerInvariant()} every {PollInterval.TotalMinutes:0}m");
 		while (!_stop.IsCancellationRequested) {
 			await GuardedAsync(() => PollOnceAsync(_stop.Token)).ConfigureAwait(false);
 			try {
@@ -66,7 +71,7 @@ public sealed class UpdatePoller : IDisposable {
 				return;
 			}
 		}
-	});
+	}
 
 	// One guarded step of the loop: only disposal ends it. An HttpClient timeout throws
 	// TaskCanceledException (an OperationCanceledException), so a slow download or hung worker must
@@ -86,7 +91,7 @@ public sealed class UpdatePoller : IDisposable {
 	/// <summary>The updater's current state for the runner status page.</summary>
 	public UpdateStatus Snapshot() {
 		// A running apply's progress outranks the polls beside it, except a poll's error, which needs the user.
-		var running = _backends.ApplyProgress;
+		var running = _workspaces.UpdateState;
 		lock (_statusGate) {
 			if (_phase == "error") {
 				running = null;
@@ -166,7 +171,8 @@ public sealed class UpdatePoller : IDisposable {
 					return;
 			}
 
-			await _backends.StageAsync(_store, manifest, versionDir, found.Digest, ct).ConfigureAwait(false);
+			await _store.StageAsync(manifest, versionDir, found.Digest, ct).ConfigureAwait(false);
+			SetPhase("idle", null);
 		} finally {
 			try {
 				Directory.Delete(scratch, recursive: true);
@@ -179,11 +185,11 @@ public sealed class UpdatePoller : IDisposable {
 		_ = ApplyInBackgroundAsync(ct);
 	}
 
-	// The apply reports its own outcome, including the sticky terminal ones (rolled-back, failed); any other
-	// failure ends it as failed, since nothing awaits it to see the exception.
+	// Each workspace keeps its own outcome; any other failure ends the apply as failed, since nothing awaits it to see
+	// the exception.
 	private async Task ApplyInBackgroundAsync(CancellationToken ct) {
 		try {
-			await _backends.ApplyStagedUpdateAsync(_store, SetPhase, ct).ConfigureAwait(false);
+			await _workspaces.ApplyStagedUpdateAsync(_store, ct).ConfigureAwait(false);
 		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
 			// disposal
 		} catch (Exception ex) {

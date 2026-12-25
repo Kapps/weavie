@@ -18,6 +18,7 @@ describe("application menu", () => {
     expect(ids).toEqual(
       expect.arrayContaining([
         CommandIds.openFolder,
+        CommandIds.openRemoteFolder,
         CommandIds.openRecentWorkspace,
         CommandIds.focusOmnibarCommands,
         CommandIds.diffAgainst,

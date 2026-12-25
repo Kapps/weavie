@@ -10,6 +10,7 @@ import {
   onSelectedSession,
   registerHostFeature,
   registerSessionFeature,
+  remoteBackendId,
   type SessionChip,
   type SessionRun,
   type SessionRunProgress,
@@ -18,7 +19,7 @@ import {
 import type { CommandContext } from "../commands/registry";
 import { whileOnScreen } from "../messaging/on-screen";
 import { clearSlotDrafts } from "../messaging/session-drafts";
-import { agentBackendId, agentHue, remoteAgents } from "./remote-agents";
+import { machineHue, remoteMachines } from "./machines";
 import { windowFocused } from "./window-state";
 
 // The rail shows every session on every connected backend. Each connection publishes its catalog,
@@ -29,7 +30,7 @@ export interface RailSession extends SessionChip {
   /** The exact live owner; null for a dormant catalog slot. */
   owner: ClientSession | null;
   backendId: string;
-  /** The backend's display name ("default" for local, else the registered agent name). */
+  /** The backend's display name: what the picker calls the page's own machine, else the registered agent name. */
   locationName: string;
   isLocal: boolean;
   /** A host op (delete / load / unload) is in flight against this session — its chip shows a spinner. */
@@ -324,15 +325,15 @@ export const remoteAgentRows = createMemo<RemoteAgentRow[]>(() => {
   const online: RemoteAgentRow[] = remotes.map((b) => ({
     backendId: b.id,
     name: b.name,
-    hue: agentHue(b.name),
+    hue: machineHue(b.name),
     connected: true,
   }));
-  const offline: RemoteAgentRow[] = remoteAgents()
+  const offline: RemoteAgentRow[] = remoteMachines()
     .filter((a) => !connectedNames.has(a.name))
     .map((a) => ({
-      backendId: agentBackendId(a.name),
+      backendId: remoteBackendId(a.name),
       name: a.name,
-      hue: agentHue(a.name),
+      hue: machineHue(a.name),
       connected: false,
     }));
   return [...online, ...offline];

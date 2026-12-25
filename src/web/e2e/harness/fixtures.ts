@@ -5,7 +5,13 @@ import { dismissAutomaticInferenceOffer } from "./actions";
 import { type FakeInference, fakeClaudeBuilt } from "./fake-claude";
 import { test as base } from "./network-fixtures";
 import { fakeAcpProgram, programExists } from "./test-programs";
-import { headlessBuilt, launchHeadless, type WeavieHost, type WorkspaceSeed } from "./weavie-host";
+import {
+  headlessBuilt,
+  launchHeadless,
+  signIn,
+  type WeavieHost,
+  type WorkspaceSeed,
+} from "./weavie-host";
 import { launchRemote, runnerBuilt } from "./weavie-runner";
 
 // Per-test options. `fakeScript` (set via test.use) seeds the fake claude before the host boots, so MCP/
@@ -314,13 +320,7 @@ export const test = base.extend<WeavieOptions & WeavieFixtures>({
         if (preNavigate !== null) {
           await preNavigate.run(page);
         }
-        const connect = await page.request.post(host.url, {
-          form: { token: host.token },
-          maxRedirects: 0,
-        });
-        if (connect.status() !== 302) {
-          throw new Error(`workspace connect failed (${connect.status()})`);
-        }
+        await signIn(page, host);
         await page.goto(host.url, { waitUntil: "domcontentloaded" });
         // The app removes the splash element once it has booted (layout + first session). Its
         // disappearance is the "app is interactive" signal — not a fixed sleep.

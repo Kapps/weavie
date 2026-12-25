@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting;
 using Weavie.Hosting.Web;
 using Weavie.Linux.Hosting;
@@ -99,7 +100,7 @@ internal abstract partial class WebWindow : IWebSurface, IShellWindow {
 		_picker ??= new FolderPicker(_window, chosen => {
 			_picker = null;
 			if (chosen is not null) {
-				App.Open(chosen);
+				App.Open(new Workspace.Local(chosen));
 			}
 		});
 

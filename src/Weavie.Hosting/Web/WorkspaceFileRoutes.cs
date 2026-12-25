@@ -72,7 +72,7 @@ public sealed class WorkspaceFileRoutes {
 		}
 
 		string folder = string.Concat(segments[..^1].Select(segment => Uri.EscapeDataString(segment) + "/"));
-		return (grant, $"{PreviewPrefix}{grant}/{folder}");
+		return (grant, $"{PreviewPrefix[1..]}{grant}/{folder}");
 	}
 
 	/// <summary>Revokes one of <paramref name="owner"/>'s preview grants once its pane closes.</summary>

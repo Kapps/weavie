@@ -11,11 +11,11 @@ using Weavie.Core.Corrections;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
+using Weavie.Core.Git;
 using Weavie.Core.Inference;
 using Weavie.Core.Inference.Decisions;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
-using Weavie.Core.Remote;
 using Weavie.Core.Search;
 using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
@@ -24,6 +24,7 @@ using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Core.Worktrees;
+using Weavie.Hosting.Machines;
 using Weavie.Hosting.Messaging;
 using Weavie.Hosting.Web;
 
@@ -68,9 +69,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly AgentControlDefaults _agentDefaults;
 	private readonly AgentConsultation _agentConsultation;
 	private readonly IConnectorCalls _connectors;
-	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
-	// connections, this owns persistence — see remote-agents.ts).
-	private readonly RemoteAgentStore _remoteAgents;
+	// App-global: the machines this workspace's sessions can also run on.
+	private readonly RemoteMachines _machines;
+	private readonly MachineFeature _machineFeature;
 	// App-global session-panel layout; same push pattern.
 	private readonly RailStateStore _railState;
 	// Per-workspace selected session and last-used backend, so a workspace never opens on another's; same push pattern.
@@ -125,7 +126,6 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private Action<bool>? _onKeybindingsMalformedChanged;
 	private Action<SettingChange>? _onSettingChanged;
 	private Action<bool>? _onSettingsMalformedChanged;
-	private Action? _onRemoteAgentsChanged;
 	private Action? _onCredentialsChanged;
 	private Action? _onRailStateChanged;
 	private Action? _onSearchStateChanged;
@@ -140,22 +140,22 @@ public sealed partial class HostCore : IAsyncDisposable {
 	public HostCore(
 		IHostPlatform platform,
 		HostServices services,
-		string workspaceRoot,
+		Workspace workspace,
 		WorkspaceHttpServerOptions httpOptions,
 		IWorkspaceWebSocketBridge httpBridge)
-		: this(platform, services, workspaceRoot, httpOptions, httpBridge, TimeProvider.System) {
+		: this(platform, services, workspace, httpOptions, httpBridge, TimeProvider.System) {
 	}
 
 	internal HostCore(
 		IHostPlatform platform,
 		HostServices services,
-		string workspaceRoot,
+		Workspace workspace,
 		WorkspaceHttpServerOptions httpOptions,
 		IWorkspaceWebSocketBridge httpBridge,
 		TimeProvider time) {
 		ArgumentNullException.ThrowIfNull(platform);
 		ArgumentNullException.ThrowIfNull(services);
-		ArgumentException.ThrowIfNullOrEmpty(workspaceRoot);
+		ArgumentNullException.ThrowIfNull(workspace);
 		ArgumentNullException.ThrowIfNull(httpOptions);
 		ArgumentNullException.ThrowIfNull(httpBridge);
 		ArgumentNullException.ThrowIfNull(time);
@@ -215,7 +215,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_agentDefaults = services.AgentDefaults;
 		_agentConsultation = services.AgentConsultation;
 		_connectors = services.Connectors;
-		_remoteAgents = services.RemoteAgents;
+		_machines = services.Machines;
 		_railState = services.RailState;
 		_searchState = services.SearchState;
 		_reviewOverviewState = services.ReviewOverviewState;
@@ -228,8 +228,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_pullRequestDiscussion = services.PullRequestDiscussion;
 		_sources = services.Sources;
 		_credentials = services.Credentials;
-		HomeFolder = workspaceRoot;
-		Id = WorkspaceId.ForPath(workspaceRoot);
+		Workspace = workspace;
 		_workflowDocuments = new Weavie.Core.Workflows.WorkflowDocumentFolders(WeaviePaths.WorkspaceWorkflowDocumentsDir(Id), message => _ui.Post(() => Notify("error", message)));
 
 		// Per-workspace layout and session catalog, keyed by the folder's path id.
@@ -248,6 +247,8 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_sessionServices = CreateSessionServices(services.ScriptProcess);
 		_http = new WorkspaceHttpServer(this, httpOptions, httpBridge, _fileRoutes);
 		_windowFeature = new WindowFeature(_messages.Host, _platform.Window);
+		_machineFeature = new MachineFeature(_messages.Host, _machines, new(
+			Workspace, ReadOriginAsync, opened => _menuActions.Enqueue(() => _platform.MenuActions.OpenWorkspace(opened))));
 		WireHostMessages();
 		_platform.ApplicationMenu.Activated += OnApplicationMenuActivated;
 		_messages.Host.PeerDisconnected += OnApplicationMenuPeerDisconnected;
@@ -259,11 +260,23 @@ public sealed partial class HostCore : IAsyncDisposable {
 	/// </summary>
 	public event Action? Ready;
 
-	/// <summary>This workspace's stable identity (path-derived).</summary>
-	public WorkspaceId Id { get; }
+	/// <summary>What this host is opened on.</summary>
+	public Workspace Workspace { get; }
 
-	/// <summary>The folder this workspace was opened on: its identity, and a repository or a plain folder.</summary>
-	public string HomeFolder { get; }
+	/// <summary>This workspace's stable identity.</summary>
+	public WorkspaceId Id => Workspace.Id;
+
+	/// <summary>The folder this workspace was opened on, a repository or a plain folder. Only a workspace on this computer has one.</summary>
+	public string HomeFolder => Workspace is Workspace.Local local
+		? local.Folder
+		: throw new InvalidOperationException("This window's folder isn't on this computer, so its sessions can't run here.");
+
+	/// <summary>The git <c>origin</c> the workspace is recognised by on other machines; null when it has none, or before startup has read it.</summary>
+	public string? Origin { get; private set; }
+
+	/// <summary>Whether this host already shows <paramref name="workspace"/>: the same one, or another machine's copy of its repo.</summary>
+	public bool Shows(Workspace workspace) =>
+		workspace.Id == Id || (workspace is Workspace.Remote remote && RepoOrigin.Same(remote.Origin, Origin));
 
 	/// <summary>The shared HTTP origin serving this workspace's app and streamed resources.</summary>
 	public string WorkspaceOrigin => _http.Origin;
@@ -285,9 +298,6 @@ public sealed partial class HostCore : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(state);
 		_layout.SetWindow(state);
 	}
-
-	/// <summary>The folder's leaf name for the window title / shell label (e.g. <c>weavie</c> for <c>/src/weavie</c>).</summary>
-	public string WorkspaceLabel => WorkspaceNaming.Label(HomeFolder);
 
 	/// <summary>
 	/// Builds the workspace's live backend: the session set (pre-existing worktrees
@@ -333,27 +343,36 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_bridge.MessageReceived += OnWebMessage;
 		_bridge.PeerDisconnected += OnWebPeerDisconnected;
 
+		_sessions = new SessionManager();
+		if (Workspace is Workspace.Local) {
+			await OpenHomeAsync().ConfigureAwait(false);
+		}
+
+		WireReactions();
+		_http.MarkReady();
+		LogStartup("backend ready");
+	}
+
+	private async Task OpenHomeAsync() {
 		// One git probe shared by the rail label and the worktree manager (was two redundant is-repo calls).
 		var (git, isRepo) = await ProbeGitAsync().ConfigureAwait(false);
 		LogStartup("Git probe finished");
 		_workspaceSessionLabel = await FolderLabelAsync(git, HomeFolder, isRepo).ConfigureAwait(false);
 		LogStartup("branch resolved");
+		if (isRepo) {
+			await ReadOriginAsync(CancellationToken.None).ConfigureAwait(false);
+		}
 
 		// Reconcile checkouts first, then restore per-slot runtime/editor state and the home folder's session.
-		Home = OpenRepo(HomeFolder, git, isRepo);
-		_repos[Home.Id] = Home;
-		_sessions = new SessionManager();
+		var home = _home = OpenRepo(HomeFolder, git, isRepo);
+		_repos[home.Id] = home;
 		await ReconcileWorktreesOnOpenAsync().ConfigureAwait(false);
 		LogStartup("worktrees discovered");
 		await GatedAsync(_sessionCatalog, RestoreSessionStateAsync, CancellationToken.None).ConfigureAwait(false);
 		LogStartup("sessions restored");
 
 		// Contextual suggestions: the manifest probe runs off the hot path; its state is pushed independently.
-		Home.Suggestions.Start();
-
-		WireReactions();
-		_http.MarkReady();
-		LogStartup("backend ready");
+		home.Suggestions.Start();
 	}
 
 	/// <summary>Waits for this workspace server to be stopped (the Headless process lifetime).</summary>
@@ -363,17 +382,21 @@ public sealed partial class HostCore : IAsyncDisposable {
 	/// The same-origin page bootstrap: the device setting groups, agent defaults, command catalog, keybindings, and
 	/// shell config. Call after <see cref="StartAsync"/>.
 	/// </summary>
-	public string BuildBootstrap() => BuildBootstrap(new Uri(_http.MediaBaseUrl).PathAndQuery);
+	public string BuildBootstrap() => BuildBootstrap("./");
 
-	private string BuildBootstrap(string resourceBase) {
+	private string BuildBootstrap(string address) {
+		string welcome = Workspace == Workspace.None
+			? WelcomeController.ConfigScript(_platform.Recents, _settings, _platform.Window.Chrome, _machines)
+			: string.Empty;
 		return
-			$"window.__WEAVIE_RESOURCE_BASE__ = {JsonSerializer.Serialize(resourceBase, WireJson.Default.String)};"
+			$"window.__WEAVIE_ADDRESS__ = {JsonSerializer.Serialize(address, WireJson.Default.String)};"
+			+ welcome
 			+ _global.BootstrapScript()
-			+ ShellProtocol.BuildConfigScript(_platform.ChromePlatform, _platform.Window.Chrome, WorkspaceLabel, _platform.Recents, BuildNumber);
+			+ ShellProtocol.BuildConfigScript(_platform.ChromePlatform, _platform.Window.Chrome, Workspace.Label, _platform.Recents, BuildNumber);
 	}
 
 	internal string BuildCrossOriginBootstrap() =>
-		BuildBootstrap(_http.TransportMediaBaseUrl);
+		BuildBootstrap(_http.TransportUrl);
 
 	/// <summary>The app's build identity (public version plus internal build number, e.g. <c>0.2.1.1507</c>), stamped at build time.</summary>
 	public static string BuildNumber =>
@@ -442,11 +465,6 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// surface that the file is being ignored, and clear it (same toast key) once it parses cleanly again.
 		_onKeybindingsMalformedChanged = NotifyKeybindingsMalformed;
 		_keybindings.MalformedChanged += _onKeybindingsMalformedChanged;
-
-		// Remote agents: a connect/disconnect (in this window or another sharing the app-global store) re-pushes
-		// the registry so every page's rail + New Session location list stays in sync. Broadcast marshals itself.
-		_onRemoteAgentsChanged = PushRemoteAgentsToWeb;
-		_remoteAgents.Changed += _onRemoteAgentsChanged;
 
 		// A connect or disconnect (in any window sharing the app-global credentials) re-pushes which links open in Weavie.
 		_onCredentialsChanged = PublishConnectedLinkHosts;
@@ -587,6 +605,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_shellSettingSubscription?.Dispose();
 		_shellSettingSubscription = null;
 		_windowFeature.Dispose();
+		_machineFeature.Dispose();
 		if (_onSettingChanged is not null) {
 			_settings.SettingChanged -= _onSettingChanged;
 			_onSettingChanged = null;
@@ -595,11 +614,6 @@ public sealed partial class HostCore : IAsyncDisposable {
 		if (_onSettingsMalformedChanged is not null) {
 			_settings.MalformedChanged -= _onSettingsMalformedChanged;
 			_onSettingsMalformedChanged = null;
-		}
-
-		if (_onRemoteAgentsChanged is not null) {
-			_remoteAgents.Changed -= _onRemoteAgentsChanged;
-			_onRemoteAgentsChanged = null;
 		}
 
 		if (_onCredentialsChanged is not null) {

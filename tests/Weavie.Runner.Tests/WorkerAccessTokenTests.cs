@@ -3,43 +3,16 @@ using Xunit;
 namespace Weavie.Runner.Tests;
 
 public sealed class WorkerAccessTokenTests {
+	// A phone keeps its sign-in across runner restarts and updates, so the derivation can't drift.
 	[Fact]
-	public void Derivation_has_a_versioned_known_vector() {
-		string workspace = OperatingSystem.IsWindows() ? @"C:\srv\weavie\project" : "/srv/weavie/project";
-		string expected = OperatingSystem.IsWindows()
-			? "e13047d3871783de4e959eddd512663a"
-			: "c0f9e2ccdbc66577b72937b8e877b878";
-
-		Assert.Equal(expected, WorkerAccessToken.Derive("0123456789abcdef0123456789abcdef", workspace));
-	}
+	public void Derivation_has_a_versioned_known_vector() =>
+		Assert.Equal("40460270a14332a05df7f27a378406b0", WorkerAccessToken.Derive("0123456789abcdef0123456789abcdef"));
 
 	[Fact]
-	public void Derivation_is_stable_across_trailing_separators() {
-		string workspace = Path.Combine(Path.GetTempPath(), "weavie", "workspace");
-
-		Assert.Equal(
-			WorkerAccessToken.Derive("runner", workspace),
-			WorkerAccessToken.Derive("runner", workspace + Path.DirectorySeparatorChar));
-	}
-
-	[Fact]
-	public void Derivation_rotates_with_the_runner_or_workspace() {
-		string workspace = Path.Combine(Path.GetTempPath(), "weavie", "workspace");
-		string token = WorkerAccessToken.Derive("runner-a", workspace);
+	public void Derivation_rotates_with_the_runner_and_hides_its_token() {
+		string token = WorkerAccessToken.Derive("runner-a");
 
 		Assert.Matches("^[0-9a-f]{32}$", token);
-		Assert.NotEqual(token, WorkerAccessToken.Derive("runner-b", workspace));
-		Assert.NotEqual(token, WorkerAccessToken.Derive("runner-a", workspace + "-other"));
-	}
-
-	[Fact]
-	public void Windows_workspace_identity_is_case_insensitive() {
-		if (!OperatingSystem.IsWindows()) {
-			return;
-		}
-
-		Assert.Equal(
-			WorkerAccessToken.Derive("runner", @"C:\Workspace\Weavie"),
-			WorkerAccessToken.Derive("runner", @"c:/workspace/weavie"));
+		Assert.NotEqual(token, WorkerAccessToken.Derive("runner-b"));
 	}
 }

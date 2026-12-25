@@ -1,25 +1,20 @@
-import { ArrowRight, FolderClosed, FolderOpen, Sparkles } from "lucide-solid";
+import { ArrowRight, Cloud, FolderClosed, FolderOpen, Sparkles } from "lucide-solid";
 import { createSignal, For, type JSX, Show } from "solid-js";
-import { hostConnection, LOCAL_BACKEND_ID } from "../bridge";
+import { homeFeature, LOCAL_BACKEND_ID } from "../bridge";
+import { openRemoteFolder, pickFolderHere } from "../chrome/machine-dialogs";
 import { WeavieIcon } from "../chrome/WeavieIcon";
 import { GettingStarted } from "../getting-started/GettingStarted";
 
-// The empty-state screen: app mark + wordmark, Getting Started until setup is done, then an Open Folder action and
-// the recent-workspaces list. Config arrives as window.__WEAVIE_WELCOME__; the open actions publish `window.menu`
-// events the host routes to open-folder / open-recent.
+// The empty-state screen: app mark + wordmark, Getting Started until setup is done, then the actions that open a folder
+// and the recent-workspaces list. Config arrives as window.__WEAVIE_WELCOME__; a desktop host's own actions go to it as
+// `window.menu` events.
 export function Welcome(): JSX.Element {
-  const recents = (): string[] => window.__WEAVIE_WELCOME__?.recents ?? [];
-  const [settingUp, setSettingUp] = createSignal(
-    window.__WEAVIE_WELCOME__?.setupCompleted === false,
-  );
-  const openFolder = (): void =>
-    hostConnection(LOCAL_BACKEND_ID)
-      ?.host.feature("window")
-      .publish("menu", { action: "open-folder" });
-  const openRecent = (path: string): void =>
-    hostConnection(LOCAL_BACKEND_ID)
-      ?.host.feature("window")
-      .publish("menu", { action: "open-recent", path });
+  const config = window.__WEAVIE_WELCOME__;
+  const recents = config?.recents ?? [];
+  const listsFolders = config?.listsFolders === true;
+  const [settingUp, setSettingUp] = createSignal(config?.setupCompleted === false);
+  const menuAction = (payload: { action: string; key?: string }): void =>
+    homeFeature("window").publish("menu", payload);
 
   return (
     <div class="welcome">
@@ -48,13 +43,27 @@ export function Welcome(): JSX.Element {
             <button
               type="button"
               class="welcome-open ui-button ui-button-xl ui-button-primary"
-              onClick={openFolder}
+              onClick={() =>
+                listsFolders ? void pickFolderHere() : menuAction({ action: "open-folder" })
+              }
             >
               <span class="ui-icon" aria-hidden="true">
                 <FolderOpen />
               </span>
               <span>Open Folder…</span>
             </button>
+            <Show when={!listsFolders}>
+              <button
+                type="button"
+                class="welcome-open ui-button ui-button-xl"
+                onClick={() => void openRemoteFolder()}
+              >
+                <span class="ui-icon" aria-hidden="true">
+                  <Cloud />
+                </span>
+                <span>Open Remote Folder…</span>
+              </button>
+            </Show>
             <button
               type="button"
               class="welcome-setup ui-button ui-button-xl"
@@ -67,45 +76,46 @@ export function Welcome(): JSX.Element {
             </button>
           </div>
 
-          <section class="welcome-recent">
-            <h2 class="welcome-recent-label ui-section-label">Recent</h2>
-            <Show
-              when={recents().length > 0}
-              fallback={
-                <p class="welcome-empty">No recent folders yet — open one to get started.</p>
-              }
-            >
-              <ul class="welcome-list">
-                <For each={recents()}>
-                  {(path) => (
-                    <li>
-                      <button
-                        type="button"
-                        class="welcome-row ui-row ui-row-stack"
-                        onClick={() => openRecent(path)}
-                      >
-                        <FolderClosed class="welcome-row-icon" aria-hidden="true" />
-                        <span class="welcome-row-text ui-row-text">
-                          <span class="welcome-row-name">{folderLeaf(path)}</span>
-                          <span class="welcome-row-path">{path}</span>
-                        </span>
-                        <ArrowRight class="welcome-row-go" aria-hidden="true" />
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </Show>
-          </section>
+          <Show when={!listsFolders}>
+            <section class="welcome-recent">
+              <h2 class="welcome-recent-label ui-section-label">Recent</h2>
+              <Show
+                when={recents.length > 0}
+                fallback={
+                  <p class="welcome-empty">No recent folders yet — open one to get started.</p>
+                }
+              >
+                <ul class="welcome-list">
+                  <For each={recents}>
+                    {({ key, label, folder, machine }) => (
+                      <li>
+                        <button
+                          type="button"
+                          class="welcome-row ui-row ui-row-stack"
+                          onClick={() => menuAction({ action: "open-recent", key })}
+                        >
+                          {machine === null ? (
+                            <FolderClosed class="welcome-row-icon" aria-hidden="true" />
+                          ) : (
+                            <Cloud class="welcome-row-icon" aria-hidden="true" />
+                          )}
+                          <span class="welcome-row-text ui-row-text">
+                            <span class="welcome-row-name">{label}</span>
+                            <span class="welcome-row-path">
+                              {machine === null ? folder : `${machine}: ${folder}`}
+                            </span>
+                          </span>
+                          <ArrowRight class="welcome-row-go" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            </section>
+          </Show>
         </Show>
       </main>
     </div>
   );
-}
-
-// Leaf folder name for the row title, tolerating either separator and a trailing slash; full path if separatorless.
-function folderLeaf(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
-  return cut >= 0 ? trimmed.slice(cut + 1) || trimmed : trimmed;
 }

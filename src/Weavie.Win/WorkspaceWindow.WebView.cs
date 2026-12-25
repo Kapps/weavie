@@ -110,6 +110,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 #endif
 
 		if (!_closing) {
+			_app.CloseReplaced(this);
 			ScheduleSnapshotIfRequested();
 		}
 	}

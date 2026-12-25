@@ -29,6 +29,7 @@ internal sealed partial class WorkspaceWindow {
 #else
 		await launcher.LaunchBundleAsync().ConfigureAwait(false);
 #endif
+		_app.Dispatcher.Post(() => _app.CloseReplaced(this));
 	}
 
 	// IWebSurface — WKWebView is main-thread-affine, so each op marshals onto the main thread.

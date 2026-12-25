@@ -1,5 +1,6 @@
 using Weavie.Core.Mcp;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 
 namespace Weavie.Hosting;
 
@@ -25,8 +26,8 @@ public interface IHostPlatform {
 	/// <summary>How this host is reached — <see cref="HostTransport.Remote"/> for a network-exposed worker, else local.</summary>
 	HostTransport Transport { get; }
 
-	/// <summary>Current recent workspace paths for File ▸ Open Recent (empty when unsupported).</summary>
-	IReadOnlyList<string> Recents { get; }
+	/// <summary>The recent workspaces for File ▸ Open Recent (empty when unsupported).</summary>
+	IReadOnlyList<Workspace> Recents { get; }
 
 	/// <summary>Raised after <see cref="Recents"/> changes so existing windows refresh their application menu.</summary>
 	event Action? RecentsChanged;

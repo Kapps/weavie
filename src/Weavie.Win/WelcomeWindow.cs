@@ -2,6 +2,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Weavie.Core;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting.Web;
 using Weavie.Win.Hosting;
 
@@ -137,17 +138,17 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		_bridge.Attach(_webView);
 		_controller = new WelcomeController(
 			new WelcomeHost(_bridge, this, _dispatcher, new FixedShellWindow(WindowChrome.NativeFrame)), _app.Services, $"https://{AppHost}/welcome.html", () => _app.Recents.Items,
-			() => _app.OpenFolderInteractive(this), OpenRecent);
+			() => _app.OpenFolderInteractive(this), Open);
 
 		// Always the bundled wwwroot over https://weavie.dev/; the empty state never probes for a Vite dev server.
 		await _controller.ShowAsync();
 	}
 
-	// Open Recent from the welcome page: open the folder, else (OpenOrFocus prunes a folder that's gone) refresh the
-	// list so the dead row disappears. A successful open closes this window (CloseWelcome).
-	private void OpenRecent(string path) {
+	// From the welcome page: open the workspace, else (OpenOrFocus prunes one that can't be) refresh the list so the
+	// dead row disappears. A successful open closes this window (CloseWelcome).
+	private void Open(Workspace workspace) {
 		// _controller is set in InitializeAsync before any message can route here, so it is non-null by now.
-		if (_app.OpenOrFocus(path) is null) {
+		if (_app.OpenOrFocus(workspace) is null) {
 			_ = _controller!.RefreshAsync();
 		}
 	}

@@ -5,14 +5,12 @@ using Weavie.Core.FileSystem;
 namespace Weavie.Core.Workspaces;
 
 /// <summary>
-/// The app-global most-recently-opened workspace list (most-recent first, deduped case-insensitively on
-/// Windows), persisted atomically to <c>~/.weavie/recents.json</c>. A malformed file is backed up to
-/// <c>recents.json.bad</c> and reset rather than throwing.
+/// The app-global most-recently-opened workspace list (most-recent first, one entry per workspace), persisted atomically
+/// to <c>~/.weavie/recents.json</c>. A malformed file is backed up to <c>recents.json.bad</c> and reset rather than
+/// throwing.
 /// </summary>
 public sealed partial class RecentWorkspaces : JsonDocumentStore {
-	private const int MaxItems = 20;
-
-	private List<string> _items = [];
+	private List<Workspace> _items = [];
 
 	/// <summary>Creates the store over <paramref name="path"/> (default <c>~/.weavie/recents.json</c>), loading it now.</summary>
 	/// <param name="fileSystem">The filesystem the list persists through.</param>
@@ -25,40 +23,34 @@ public sealed partial class RecentWorkspaces : JsonDocumentStore {
 	/// <summary>Raised (off the UI thread) after the list changes, so menus can refresh.</summary>
 	public event Action? Changed;
 
-	/// <summary>The recent workspace root paths, most-recent first. Snapshot copy; safe to enumerate.</summary>
-	public IReadOnlyList<string> Items {
+	/// <summary>The recent workspaces, most-recent first. Snapshot copy; safe to enumerate.</summary>
+	public IReadOnlyList<Workspace> Items {
 		get { lock (Gate) { return [.. _items]; } }
 	}
 
-	/// <summary>The most-recently-opened workspace root, or <c>null</c> when there is no history.</summary>
-	public string? LastOpened {
+	/// <summary>The most-recently-opened workspace, or <c>null</c> when there is no history.</summary>
+	public Workspace? LastOpened {
 		get { lock (Gate) { return _items.Count > 0 ? _items[0] : null; } }
 	}
 
-	/// <summary>Records <paramref name="rootPath"/> as the most-recently-opened workspace (moved to front, deduped, capped).</summary>
-	public void Add(string rootPath) {
-		ArgumentException.ThrowIfNullOrEmpty(rootPath);
-		string full = Path.GetFullPath(rootPath);
+	/// <summary>Records <paramref name="workspace"/> as the most-recently-opened one (moved to front, deduped).</summary>
+	public void Add(Workspace workspace) {
+		ArgumentNullException.ThrowIfNull(workspace);
 		lock (Gate) {
-			_items.RemoveAll(p => PathIdentity.Equals(p, full));
-			_items.Insert(0, full);
-			if (_items.Count > MaxItems) {
-				_items.RemoveRange(MaxItems, _items.Count - MaxItems);
-			}
-
+			_items.RemoveAll(item => item.Id == workspace.Id);
+			_items.Insert(0, workspace);
 			PersistLocked();
 		}
 
 		Changed?.Invoke();
 	}
 
-	/// <summary>Drops <paramref name="rootPath"/> from the list (e.g. a folder that no longer exists).</summary>
-	public void Remove(string rootPath) {
-		ArgumentException.ThrowIfNullOrEmpty(rootPath);
-		string full = Path.GetFullPath(rootPath);
+	/// <summary>Drops <paramref name="workspace"/> from the list (e.g. a folder that no longer exists).</summary>
+	public void Remove(Workspace workspace) {
+		ArgumentNullException.ThrowIfNull(workspace);
 		bool removed;
 		lock (Gate) {
-			removed = _items.RemoveAll(p => PathIdentity.Equals(p, full)) > 0;
+			removed = _items.RemoveAll(item => item.Id == workspace.Id) > 0;
 			if (removed) {
 				PersistLocked();
 			}
@@ -72,13 +64,16 @@ public sealed partial class RecentWorkspaces : JsonDocumentStore {
 	/// <inheritdoc/>
 	protected override void Restore(string? text) {
 		var document = text is null ? null : JsonSerializer.Deserialize(text, RecentWorkspacesJson.Default.RecentsDocument);
-		_items = document?.Recents is { } recents ? [.. recents.Where(p => !string.IsNullOrWhiteSpace(p))] : [];
+		try {
+			_items = document?.Recents is { } recents ? [.. recents.Where(key => !string.IsNullOrWhiteSpace(key)).Select(Workspace.Parse)] : [];
+		} catch (FormatException ex) {
+			throw new JsonException(ex.Message, ex);
+		}
 	}
 
 	/// <inheritdoc/>
 	protected override string Render() =>
-		JsonSerializer.Serialize(new RecentsDocument { Version = 1, Recents = _items }, RecentWorkspacesJson.Default.RecentsDocument);
-
+		JsonSerializer.Serialize(new RecentsDocument { Version = 1, Recents = [.. _items.Select(item => item.Key)] }, RecentWorkspacesJson.Default.RecentsDocument);
 
 	private sealed class RecentsDocument {
 		[JsonPropertyName("version")]

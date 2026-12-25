@@ -1,9 +1,11 @@
 import { Show } from "solid-js";
 import { render } from "solid-js/web";
-import { log } from "../bridge";
+import { isBrowserHostedShell, log } from "../bridge";
 import "../fonts";
 import { DesktopUpdateControl } from "../chrome/DesktopUpdateControl";
 import { isDesktopUpdateCommand, startDesktopUpdates } from "../chrome/desktop-update-store";
+import { MachineDialogs } from "../chrome/machine-dialogs";
+import { addMachine } from "../chrome/machines";
 import { UpdateRestartPrompt } from "../chrome/UpdateRestartPrompt";
 import { windowChrome } from "../chrome/window-state";
 import { registerWindowZoomCommands } from "../chrome/window-zoom";
@@ -39,7 +41,7 @@ window.addEventListener("error", (e) => {
 
 const messages = createToasts();
 setNotifySink(messages.addToast, messages.dismissKeyed);
-setContext("nativeShell", true);
+setContext("nativeShell", !isBrowserHostedShell());
 registerWindowZoomCommands();
 installPageKeybindings((id) => isWindowZoomCommand(id) || isDesktopUpdateCommand(id));
 applyChromeTheme();
@@ -55,6 +57,7 @@ render(
         </Show>
         <Welcome />
       </div>
+      <MachineDialogs add={addMachine} />
       <UpdateRestartPrompt />
       <ThemePicker />
       <Toasts

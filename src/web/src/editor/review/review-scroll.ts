@@ -25,6 +25,10 @@ export interface ReviewScroll {
   /** The viewport's height from the owner's own scroll dimensions, so callers never measure the DOM. */
   getViewportHeight(): number;
   setScrollTop(top: number): void;
+  /** Scrolls to `top`, going the rest of the way as the files reach their real heights if the list is too short. */
+  land(top: number): void;
+  /** Ends a landing where it is. */
+  stay(): void;
   /** Content above the viewport resized the list to `contentHeight`: moves the position and any glide by `delta`. */
   shift(delta: number, contentHeight: number): void;
   setContentHeight(height: number): void;
@@ -36,11 +40,15 @@ export interface ReviewScroll {
 // Monaco's editor width keeps the thumb grabbable beside the Windows 6px edge resize strip.
 const SCROLLBAR_SIZE = 14;
 
-/** Scrolls `content` inside `element`, holding what is on screen in place when the bars `above` it come and go. */
+/**
+ * Scrolls `content` inside `element`, holding what is on screen in place when the bars `above` it come and go.
+ * `settled` says whether every mounted file shows all it will.
+ */
 export function createReviewScroll(
   element: HTMLElement,
   content: HTMLElement,
   above: HTMLElement,
+  settled: () => boolean,
 ): ReviewScroll {
   const state = new Scrollable({
     forceIntegerValues: false,
@@ -94,9 +102,28 @@ export function createReviewScroll(
     }
   };
   let contentHeight = 0;
+  let landing: number | undefined;
+  let watch = 0;
   const getScrollTop = (): number => scrollable.getScrollPosition().scrollTop;
   const setScrollTop = (scrollTop: number): void => {
+    landing = undefined;
     update(() => scrollable.setScrollPosition({ scrollTop }));
+  };
+  // A file's size arrives in the frame after it shows, so two settled frames in a row end the landing. The list then
+  // grows only by an edit, which must not move the reader.
+  const watchLanding = (before: boolean): void => {
+    cancelAnimationFrame(watch);
+    watch = requestAnimationFrame(() => {
+      const now = settled();
+      if (now && before) landing = undefined;
+      if (landing !== undefined) watchLanding(now);
+    });
+  };
+  const land = (top: number): void => {
+    setScrollTop(top);
+    if (getScrollTop() >= top) return;
+    landing = top;
+    watchLanding(false);
   };
   const scrollBy = (delta: number): void =>
     scrollable.setScrollPosition({ scrollTop: getScrollTop() + delta });
@@ -122,6 +149,7 @@ export function createReviewScroll(
       String(Math.max(0, dimensions.scrollHeight - dimensions.height)),
     );
     const userInitiated = !updating;
+    if (userInitiated) landing = undefined;
     for (const listener of listeners) listener(userInitiated);
   };
   const layout = (): void => {
@@ -208,17 +236,23 @@ export function createReviewScroll(
     getScrollTop,
     getViewportHeight: () => scrollable.getScrollDimensions().height,
     setScrollTop,
+    land,
+    stay: () => {
+      landing = undefined;
+    },
     // One step, so the resize can't clamp the position before the shift measures from it.
     shift: (delta, height) => {
       contentHeight = height;
       extent.style.height = `${height}px`;
       update(() => state.shiftScrollTop(delta, height));
+      if (landing !== undefined) land(landing + delta);
     },
     setContentHeight: (height) => {
       if (contentHeight === height) return;
       contentHeight = height;
       extent.style.height = `${height}px`;
       layout();
+      if (landing !== undefined) land(landing);
     },
     onScroll: (listener) => {
       listeners.add(listener);
@@ -227,6 +261,7 @@ export function createReviewScroll(
     wheel: (event) =>
       scrollable.delegateScrollFromMouseWheelEvent(event as WheelEvent & IMouseWheelEvent),
     dispose: () => {
+      cancelAnimationFrame(watch);
       offMiddleClick();
       offTouch();
       offOptions();

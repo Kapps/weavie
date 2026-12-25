@@ -2,6 +2,7 @@ import { notify } from "../../notify/notify";
 import { normalizePath } from "../fs-path";
 import type { TextLocation } from "../nav-history";
 import { isAbortError, type TabPresenter } from "../tab-owner";
+import { reviewed } from "./review-chapters";
 import type { ReviewEditor } from "./review-editor";
 import { hasReviewChanges, type ReviewFileView } from "./review-store";
 
@@ -10,8 +11,9 @@ interface ReviewViewState {
   scrollTop: number;
 }
 
-// `line` is a navigation to a line, which opens a fold; `location` puts back a saved place as it was.
-type ReviewAlignment = "location" | "line" | "file-start";
+// `line` is a navigation to a line, which opens a fold; `location` puts back a saved place as it was; `chapter-start`
+// is the heading above a chapter's first file, which stays as folded as it was.
+type ReviewAlignment = "location" | "line" | "file-start" | "chapter-start";
 
 export interface UnifiedReviewSurface extends Omit<TabPresenter, "signal"> {
   dispose(): void;
@@ -20,6 +22,12 @@ export interface UnifiedReviewSurface extends Omit<TabPresenter, "signal"> {
   reveal(path: string, line: number): void;
   /** Opens a file at its top, with the cursor on its first change. */
   revealFile(path: string, line: number): void;
+  /** Brings the heading above a chapter's first file to the top. */
+  revealChapter(first: ReviewFileView): void;
+  /** Moves on from a finished file: to the next chapter once its own is finished, else to the next pending file. */
+  moveOn(path: string): void;
+  /** Whether a mounted file shows all it will: its painted diff, why that failed, or nothing. */
+  shown(file: ReviewFileView): boolean;
 }
 
 export interface ReviewSectionRegistry {
@@ -38,6 +46,10 @@ export function createReviewSurface(surface: {
   getScrollTop(): number;
   setScrollTop(top: number): void;
   files(): ReviewFileView[];
+  /** Puts the chapter holding a file on screen in One Chapter order. */
+  show(path: string): void;
+  /** Moves on from the chapter `file` was the last to finish; false when it finished none. */
+  finishChapter(file: ReviewFileView): boolean;
   /** The active file's index: the selected file, else the first on screen, else undefined. */
   currentIndex(): number | undefined;
   /** The selected file's index, else undefined. */
@@ -46,6 +58,8 @@ export function createReviewSurface(surface: {
   expand(file: ReviewFileView): void;
   scrollToIndex(index: number): void;
   focus(): void;
+  /** Notes where focus is as a reveal starts; when it lands, `focus` runs unless the user has gone elsewhere. */
+  captureFocus(): (focus: () => void) => void;
 }): UnifiedReviewSurface & { sections: ReviewSectionRegistry } {
   const sections = new Map<string, ReviewEditor>();
   const lifetime = new AbortController();
@@ -60,22 +74,28 @@ export function createReviewSurface(surface: {
   } | null = null;
   let selectedFile: ReviewFileView | undefined;
   let selectedPending = false;
+  const indexOf = (path: string): number =>
+    surface.files().findIndex((file) => normalizePath(file.summary().path) === normalizePath(path));
+  const shown = (file: ReviewFileView): boolean => {
+    const key = normalizePath(file.summary().path);
+    const diff = file.diff();
+    return (
+      sections.has(key) ||
+      failures.has(key) ||
+      file.collapsed() ||
+      (file.loaded() && (diff === null || !hasReviewChanges(diff)))
+    );
+  };
   const settle = (): void => {
     if (pending === null || !pending.ready) return;
     const section = sections.get(normalizePath(pending.location.path));
     if (section === undefined) {
-      const file = surface
-        .files()
-        .find(
-          (candidate) =>
-            normalizePath(candidate.summary().path) === normalizePath(pending!.location.path),
-        );
-      const diff = file?.diff();
+      const file = surface.files()[indexOf(pending.location.path)];
       if (file === undefined) {
         pending.fail(new Error("This file is no longer in the review."));
         return;
       }
-      if (!file.collapsed() && (!file.loaded() || (diff != null && hasReviewChanges(diff)))) return;
+      if (!shown(file)) return;
       const operation = pending;
       pending = null;
       operation.finish();
@@ -85,7 +105,7 @@ export function createReviewSurface(surface: {
     pending = null;
     if (operation.alignment === "file-start") section.revealFileStart(operation.location.line);
     else if (operation.alignment === "line") section.reveal(operation.location);
-    else section.restore(operation.location);
+    else if (operation.alignment === "location") section.restore(operation.location);
     operation.finish();
   };
   const currentFile = (): ReviewFileView | undefined => {
@@ -102,14 +122,12 @@ export function createReviewSurface(surface: {
     alignment: ReviewAlignment,
   ): Promise<void> => {
     pending?.cancel();
-    const index = surface
-      .files()
-      .findIndex((file) => normalizePath(file.summary().path) === normalizePath(location.path));
-    const file = surface.files()[index];
-    if (file === undefined)
-      return Promise.reject(new Error("This file is no longer in the review."));
+    const index = indexOf(location.path);
+    if (index < 0) return Promise.reject(new Error("This file is no longer in the review."));
     const key = normalizePath(location.path);
-    if (failures.has(key)) return Promise.reject(failures.get(key));
+    // A chapter's heading shows whether or not its first file opens.
+    if (failures.has(key) && alignment !== "chapter-start")
+      return Promise.reject(failures.get(key));
     const validity = AbortSignal.any([signal, surface.signal, lifetime.signal]);
     return new Promise((resolve, reject) => {
       const complete = (settle: () => void): void => {
@@ -153,32 +171,36 @@ export function createReviewSurface(surface: {
     else section.focus();
   };
   const reveal = (location: TextLocation, alignment: ReviewAlignment): void => {
-    const file = surface
-      .files()
-      .find((file) => normalizePath(file.summary().path) === normalizePath(location.path));
-    if (file !== undefined) surface.expand(file);
+    const land = surface.captureFocus();
+    surface.show(location.path);
+    const file = surface.files()[indexOf(location.path)];
+    if (file !== undefined && alignment !== "chapter-start") surface.expand(file);
     void restore(location, lifetime.signal, alignment)
-      .then(focus)
+      .then(() => land(focus))
       .catch((error: unknown) => {
         if (!isAbortError(error)) notify("warn", String(error));
       });
   };
-  const advanceReviewedFile = (): void => {
+  const revealChapter = (first: ReviewFileView): void => {
+    const { path, line } = first.summary();
+    reveal({ path, line }, "chapter-start");
+  };
+  const moveOn = (file: ReviewFileView): void => {
+    if (surface.finishChapter(file)) return;
     const files = surface.files();
-    const index = surface.currentIndex();
+    const at = files.indexOf(file);
+    const next = [...files.slice(at + 1), ...files.slice(0, at)].find((other) => !reviewed(other));
+    if (next === undefined) return;
+    const { path, line } = next.summary();
+    reveal({ path, line }, "file-start");
+  };
+  const advanceReviewedFile = (): void => {
     const file = currentFile();
     const isPending = file?.pending() === true;
     const completed = file === selectedFile && selectedPending && !isPending;
     selectedFile = file;
     selectedPending = isPending;
-    if (index === undefined || !completed || !surface.active()) return;
-    for (let step = 1; step < files.length; step++) {
-      const next = files[(index + step) % files.length]!;
-      if (!next.pending()) continue;
-      const { path, line } = next.summary();
-      reveal({ path, line }, "file-start");
-      return;
-    }
+    if (file !== undefined && completed && surface.active()) moveOn(file);
   };
   return {
     text: true,
@@ -200,13 +222,8 @@ export function createReviewSurface(surface: {
       const saved =
         "viewState" in placement ? (placement.viewState as ReviewViewState | null) : null;
       if (saved?.location != null) {
-        if (
-          surface
-            .files()
-            .some(
-              (file) => normalizePath(file.summary().path) === normalizePath(saved.location!.path),
-            )
-        ) {
+        surface.show(saved.location.path);
+        if (indexOf(saved.location.path) >= 0) {
           await restore(saved.location, signal, "location");
         } else {
           notify("warn", "This saved location is no longer in the review.");
@@ -227,6 +244,12 @@ export function createReviewSurface(surface: {
     actions: () => activeSection()?.inline.captureActions(),
     reveal: (path, line) => reveal({ path, line }, "line"),
     revealFile: (path, line) => reveal({ path, line }, "file-start"),
+    revealChapter,
+    shown,
+    moveOn: (path) => {
+      const file = surface.files()[indexOf(path)];
+      if (file !== undefined) moveOn(file);
+    },
     sections: {
       empty: () => settle(),
       failed: (path, error) => {

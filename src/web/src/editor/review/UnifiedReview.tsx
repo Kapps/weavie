@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
-import { setContext } from "../../commands/context";
+import { evaluateWhen, setContext } from "../../commands/context";
 import { interfaceLine } from "../../fonts";
 import type { FileModelScope } from "../editor-host";
 import { normalizePath, repoRelativePath, samePath } from "../fs-path";
@@ -35,11 +35,11 @@ import { createMountWindow } from "./review-mount-window";
 import { createReviewScroll, type ReviewScroll } from "./review-scroll";
 import type {
   LineSpan,
-  ReviewFile,
   ReviewFileDiff,
   ReviewFileView,
   ReviewOverview,
   ReviewTest,
+  ReviewWalk,
 } from "./review-store";
 import { createReviewSurface, type UnifiedReviewSurface } from "./review-surface";
 import { createParkedNavigation, createParkedToolbar, mountReviewToolbar } from "./review-toolbar";
@@ -61,8 +61,8 @@ export function UnifiedReview(props: {
   onSetTests: (session: ClientSession, path: string, tests: readonly ReviewTest[]) => void;
   /** The reader scrolled. */
   onScrolled: (session: ClientSession) => void;
-  /** Puts a chapter on screen in One Chapter order. */
-  onShowChapter: (session: ClientSession, target: { id: number } | { path: string }) => void;
+  /** Puts the chapter holding a file on screen in One Chapter order. */
+  onShowChapter: (session: ClientSession, path: string) => void;
   /** Keeps a chapter's pending files; false when it has none. */
   onKeepChapter: (session: ClientSession, id: number) => boolean;
   bindSurface: (surface: UnifiedReviewSurface) => () => void;
@@ -72,12 +72,13 @@ export function UnifiedReview(props: {
     inline: InlineDiff,
     uri: string,
     diff: ReviewFileDiff,
-    reveal: (file: ReviewFile, line: number) => void,
+    walk: ReviewWalk,
     fail: (error: unknown) => void,
   ) => void;
   /** Resolve a changed file's working copy for its section editor; released when this surface unmounts. */
   createCopyScope: () => FileModelScope;
 }): JSX.Element {
+  let root!: HTMLElement;
   let scroller: HTMLElement | undefined;
   let virtualList: HTMLDivElement | undefined;
   let toolbarHost: HTMLElement | undefined;
@@ -164,6 +165,10 @@ export function UnifiedReview(props: {
     const path = files()[index]?.summary().path;
     return path === undefined ? index : `${sessionKey()}\0${path}`;
   };
+  const filesByKey = createMemo(() => {
+    const shown = files();
+    return untrack(() => new Map(shown.map((file, index) => [String(itemKey(index)), file])));
+  });
   const mountWindow = createMountWindow({
     keyAt: (index) => untrack(() => itemKey(index)),
     rendered: () => untrack(() => rows().length > 0),
@@ -269,19 +274,18 @@ export function UnifiedReview(props: {
   });
   createEffect(() => sizeVirtualList(virtualizer.getTotalSize()));
 
-  let collapseSnapshot = new Map<string, boolean>();
+  // Kept for files off screen too: one folded or opened while another chapter shows returns at a new size.
+  const collapseSnapshot = new Map<string, boolean>();
   createEffect(() => {
-    const next = new Map<string, boolean>();
     files().forEach((file, index) => {
       const key = `${sessionKey()}\0${normalizePath(file.summary().path)}`;
       const collapsed = file.collapsed();
-      next.set(key, collapsed);
       const previous = collapseSnapshot.get(key);
+      collapseSnapshot.set(key, collapsed);
       if (previous !== undefined && previous !== collapsed) {
         virtualizer.resizeItem(index, estimatedFileSize(file));
       }
     });
-    collapseSnapshot = next;
   });
 
   const setFileCollapsed = (file: ReviewFileView, collapsed: boolean): void => {
@@ -295,8 +299,8 @@ export function UnifiedReview(props: {
   };
   const scrollToFileStart = (index: number): void => {
     // The file anchor handles later size changes. A second target in the virtualizer would outlive user input.
-    const target = virtualizer.getOffsetForIndex(index, "start");
-    if (target !== undefined) scroll()!.setScrollTop(target[0]);
+    const file = virtualizer.measurementsCache[index];
+    if (file !== undefined) scroll()!.land(file.start);
   };
   const surface = createReviewSurface({
     active: () => isSelected(props.session) && activeTabFor(props.session) === props.tab,
@@ -305,8 +309,19 @@ export function UnifiedReview(props: {
     getScrollTop: () => scroll()!.getScrollTop(),
     setScrollTop: (top) => scrollTo(top),
     focus: () => scroller?.focus(),
+    // Not the app's DeferredFocus: a step to another chapter closes the focused editor, which would end that one.
+    captureFocus: () => {
+      const from = document.activeElement;
+      return (focus) => {
+        const at = document.activeElement;
+        const kept = at === from || at === document.body || root.contains(at);
+        if (kept && !evaluateWhen("omnibarOpen")) focus();
+      };
+    },
     changed,
     files,
+    show: (path) => props.onShowChapter(props.session, path),
+    finishChapter: (file) => chapterNav.finish(file),
     currentIndex: visibleFile,
     selectedIndex: selectedFile,
     select: (index) => {
@@ -341,32 +356,25 @@ export function UnifiedReview(props: {
     chapters,
     files,
     visibleFile,
-    show: (id) => props.onShowChapter(props.session, { id }),
     keep: (id) => props.onKeepChapter(props.session, id),
-    // To the row's top, where the heading is, not to the file's first change.
-    revealTop: (index) => {
-      surface.takeControl();
-      setAnchorPath(files()[index]!.summary().path);
-      setVisibleFile(index);
-      scrollToFileStart(index);
-    },
+    open: surface.revealChapter,
+    openFile: (file) => surface.revealFile(file.summary().path, file.summary().line),
   });
   const goToFile = (path: string | undefined): boolean => {
     if (path === undefined) {
       pickFile(undefined);
       return true;
     }
-    props.onShowChapter(props.session, { path });
-    const index = files().findIndex(
-      (file) => samePath(file.summary().path, path) || displayPath(file.summary().path) === path,
-    );
-    if (index < 0) throw new Error(`${displayPath(path)} is not in this review.`);
-    revealFile(index);
+    const file = props
+      .overview()
+      .files.map((view) => view.summary())
+      .find((summary) => samePath(summary.path, path) || displayPath(summary.path) === path);
+    if (file === undefined) throw new Error(`${displayPath(path)} is not in this review.`);
+    surface.revealFile(file.path, file.line);
     return true;
   };
   const revealLine = (path: string, line: number): boolean => {
-    props.onShowChapter(props.session, { path });
-    if (!files().some((file) => samePath(file.summary().path, path))) return false;
+    if (!props.overview().files.some((file) => samePath(file.summary().path, path))) return false;
     surface.reveal(path, line);
     return true;
   };
@@ -457,11 +465,17 @@ export function UnifiedReview(props: {
   });
   const followViewport = (): void => {
     setAnchorPath(undefined);
+    scroll()!.stay();
     surface.takeControl();
   };
   onMount(() => {
     const element = scroller!;
-    const owner = createReviewScroll(element, virtualList!, noticesElement!);
+    const owner = createReviewScroll(element, virtualList!, noticesElement!, () =>
+      rows().every(({ index }) => {
+        const file = files()[index];
+        return file === undefined || surface.shown(file);
+      }),
+    );
     // Measured inside the laid-out scroller, before any saved position is restored against the list below it.
     setOverviewHeight(overviewElement!.getBoundingClientRect().height);
     measureTitle();
@@ -523,7 +537,13 @@ export function UnifiedReview(props: {
   };
 
   return (
-    <section class="unified-review" data-kind="editor" data-review-mode="unified" data-editor-theme>
+    <section
+      class="unified-review"
+      data-kind="editor"
+      data-review-mode="unified"
+      data-editor-theme
+      ref={root}
+    >
       <UnifiedReviewHeader
         overview={props.overview}
         session={props.session}
@@ -596,11 +616,8 @@ export function UnifiedReview(props: {
           <For each={rowKeys()}>
             {(key) => {
               const row = () => rows().find((candidate) => String(candidate.key) === key);
-              // By its key, not its index: while a reorder settles, the index can briefly name another file.
-              const file = () => {
-                const index = row()?.index;
-                return index === undefined ? undefined : files()[index];
-              };
+              // By its key: while a reorder settles, the row's index can briefly name another file.
+              const file = () => filesByKey().get(key);
               onCleanup(() => virtualizer.measureElement(null));
               return (
                 <Show when={row()}>
@@ -634,7 +651,10 @@ export function UnifiedReview(props: {
                               inline,
                               uri,
                               diff,
-                              (file, line) => surface.reveal(file.path, line),
+                              {
+                                reveal: (file, line) => surface.reveal(file.path, line),
+                                finished: () => surface.moveOn(diff.path),
+                              },
                               fail,
                             )
                           }

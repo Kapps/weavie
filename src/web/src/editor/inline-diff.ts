@@ -96,6 +96,8 @@ export interface InlineDiffOptions {
   onUnkeepHunk?: (hunk: HunkUnkeep) => void;
   /** Applied mode — accept all remaining changes and close the review. */
   onKeepAll?: () => void;
+  /** Applied review: this file's last pending change was just kept or reverted, so the view moves on. */
+  onFileFinished?: () => void;
   /** Applied review: open the next file with changes left to review; false when none remains. */
   onNextPendingFile?: () => boolean;
   /** The file walk is truncated, so whole-review actions would reach unseen files. */
@@ -484,12 +486,12 @@ export function createInlineDiff(
   };
 
   // After a per-hunk keep/revert clears the file's LAST bright hunk, the file lingers in the review set while a
-  // faded band remains, so the host's re-emit has acceptedBaseline != current and won't advance — step to the
-  // next pending file ourselves. With no faded band the file clears and the controller advances, so callers pass
+  // faded band remains, so the host's re-emit has acceptedBaseline != current and won't advance — move on
+  // ourselves. With no faded band the file clears and the controller advances, so callers pass
   // fadedRemains=false there to avoid a double-step.
   const advanceIfExhausted = (kept: DiffHunk, fadedRemains: boolean): void => {
     if (fadedRemains && !currentHunks.some((h) => h !== kept)) {
-      currentOptions?.onNextPendingFile?.();
+      currentOptions?.onFileFinished?.();
     }
   };
 

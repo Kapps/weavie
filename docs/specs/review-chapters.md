@@ -38,7 +38,13 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   placed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading. A chapter
   with nothing left to review shows **Next Chapter** in its place while another follows, and Keep Chapter run on it just
-  moves on.
+  moves on. The last chapter has none to move on to, so finishing it goes back to the first file still pending in an
+  earlier one, in either chapter order.
+- **Finishing a chapter's last pending file moves on as Keep Chapter does**, whether by Keep File, by keeping its last
+  change or by reverting it: to the next chapter's heading, in either chapter order. Once nothing in the review is
+  pending, as after Keep All, it stays where it is.
+- **Going to a file outside the chapter on screen shows its chapter**: Next File past a chapter's end, undoing a keep
+  made in an earlier chapter, or coming back from reading one file.
 - **The file map** is drawn in reading order, with a gap between chapters.
 - **While the plan is being made** the review stays on Files and fully usable. Beside the switch: a spinner on the
   chosen position, "Making chapters" with the time so far, and Stop. A line runs along the bar's lower edge.

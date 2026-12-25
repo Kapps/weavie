@@ -71,6 +71,7 @@ import {
   type ReviewHistory,
   type ReviewOverview,
   type ReviewTest,
+  type ReviewWalk,
 } from "./review/review-store";
 import { createReviewTexts, type ReviewDiffTexts } from "./review/review-texts";
 import { reviewItems } from "./review-items/review-items";
@@ -241,7 +242,7 @@ export interface EditorController {
       inline: InlineDiff,
       uri: string,
       diff: ReviewFileDiff,
-      reveal: (file: ReviewFile, line: number) => void,
+      walk: ReviewWalk,
       fail: (error: unknown) => void,
     ): void;
     toggleFileCollapsed(session: ClientSession, path: string | undefined): boolean;
@@ -259,8 +260,8 @@ export interface EditorController {
     setOrder(session: ClientSession, order: ReviewOrder): boolean;
     /** Keeps every pending file of chapter `id`; false when it has none. */
     keepChapter(session: ClientSession, id: number): boolean;
-    /** Puts a chapter on screen in One Chapter order: the one with this id, or the one holding this path. */
-    showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
+    /** Puts the chapter holding `path` on screen in One Chapter order. */
+    showChapter(session: ClientSession, path: string): void;
     /** The reader scrolled; a plan still being made waits for them. */
     noteScroll(session: ClientSession): void;
     revertFile(session: ClientSession, path: string | undefined): boolean;
@@ -1214,7 +1215,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     session: ClientSession,
     message: ReviewFileDiff,
     texts: ReviewDiffTexts,
-    reveal: (file: ReviewFile, line: number) => void,
+    walk: ReviewWalk,
   ): InlineDiffOptions => {
     const state = reviews.board(session);
     const index = reviews.position(session, message.path);
@@ -1224,7 +1225,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       const from = reviews.position(session, message.path);
       if (from === -1) return;
       const file = files[(from + by + files.length) % files.length]!.summary();
-      reveal(file, file.line);
+      walk.reveal(file, file.line);
     };
     const fileNavigation =
       state.files.length > 1 && index !== -1
@@ -1245,7 +1246,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onRevertFile: () => revertFile(session, message.path),
       onUnkeepHunk: (hunk) => unkeepHunk(session, message.path, hunk),
       onKeepAll: () => session.feature("review").publish("accept", {}),
-      onNextPendingFile: () => advanceToNextPendingFile(session, message.path, reveal),
+      onFileFinished: walk.finished,
+      onNextPendingFile: () => advanceToNextPendingFile(session, message.path, walk.reveal),
       onUndo: () => revertAllFor(session),
       fileLabel: message.name,
       ...fileNavigation,
@@ -1253,13 +1255,13 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   };
 
   const renderTurnDiff = (session: ClientSession, message: ReviewFileDiff): void => {
+    const reveal = (file: ReviewFile, line: number): void => openReviewFile(session, file, line);
+    const finished = (): void => void advanceToNextPendingFile(session, message.path, reveal);
     if (isFullyAccepted(message)) {
       inlineDiff?.clear(session, message.path);
       const active = activePathFor(session);
       if (active !== null && samePath(active, message.path)) {
-        advanceToNextPendingFile(session, message.path, (file, line) =>
-          revealReviewFile(session, file, line),
-        );
+        finished();
       }
       return;
     }
@@ -1272,9 +1274,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         inlineDiff?.set(
           session,
           message.path,
-          appliedReviewOptions(session, message, texts, (file, line) =>
-            openReviewFile(session, file, line),
-          ),
+          appliedReviewOptions(session, message, texts, { reveal, finished }),
         );
       },
       (error) => {
@@ -1691,7 +1691,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       canClose: () => canCloseReview(reviews.overview()),
       overview: reviews.overview,
       overviewFor: reviews.overviewFor,
-      configureDiff: (tab, inline, uri, message, reveal, fail) => {
+      configureDiff: (tab, inline, uri, message, walk, fail) => {
         const session = tab.session;
         reviews.overviewFor(session);
         withReviewTexts(
@@ -1699,7 +1699,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           message,
           (texts) => {
             const history = reviews.board(session).history;
-            const options = appliedReviewOptions(session, message, texts, reveal);
+            const options = appliedReviewOptions(session, message, texts, walk);
             inline.bindHistory(
               reviewHistoryHandlers(session, () => {
                 const presentation = tab.presentation;
@@ -1711,7 +1711,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
                   )
                     return;
                   const file = reviewFileView(session, path);
-                  if (file !== undefined) reveal(file.summary(), line);
+                  if (file !== undefined) walk.reveal(file.summary(), line);
                 };
               }),
             );

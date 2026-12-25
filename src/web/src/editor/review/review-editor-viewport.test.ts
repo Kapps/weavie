@@ -140,6 +140,10 @@ function fixture() {
     render: vi.fn(),
   };
   const listeners = new Set<(userInitiated: boolean) => void>();
+  const scrollTo = (top: number): void => {
+    scroller.scrollTop = top;
+    for (const listener of listeners) listener(false);
+  };
   const owner: ReviewScroll = {
     element: scroller as unknown as HTMLElement,
     viewport: {
@@ -153,10 +157,9 @@ function fixture() {
     content: { getBoundingClientRect: () => ({ top: 6 - rootTop }) } as unknown as HTMLElement,
     getScrollTop: () => rootTop,
     getViewportHeight: () => state.viewportHeight,
-    setScrollTop: (top) => {
-      scroller.scrollTop = top;
-      for (const listener of listeners) listener(false);
-    },
+    setScrollTop: scrollTo,
+    land: scrollTo,
+    stay: vi.fn(),
     shift: vi.fn(),
     setContentHeight: vi.fn(),
     onScroll: (listener) => {

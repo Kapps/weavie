@@ -12,6 +12,7 @@ function fixture() {
     pending: [true, true, true],
     collapsed: false,
     overview: false,
+    finishesChapter: false,
   };
   const files: ReviewFileView[] = state.pending.map((_, index) => ({
     summary: () => ({
@@ -41,6 +42,8 @@ function fixture() {
   const select = vi.fn((index: number) => {
     state.index = index;
   });
+  const expand = vi.fn();
+  const show = vi.fn();
   const surface = createReviewSurface({
     signal: new AbortController().signal,
     active: () => state.active,
@@ -49,14 +52,17 @@ function fixture() {
     getScrollTop: () => 50,
     setScrollTop: vi.fn(),
     files: () => files,
+    show,
+    finishChapter: () => state.finishesChapter,
     currentIndex: () => state.index,
     selectedIndex: () => (state.overview ? undefined : state.index),
     select,
-    expand: vi.fn(),
+    expand,
     scrollToIndex: vi.fn(),
     focus: vi.fn(),
+    captureFocus: () => (focus) => focus(),
   });
-  return { surface, state, select };
+  return { surface, state, files, select, expand, show };
 }
 
 describe("unified review completion navigation", () => {
@@ -67,6 +73,35 @@ describe("unified review completion navigation", () => {
     surface.refresh();
     state.pending[2] = false;
     surface.refresh();
+    surface.refresh();
+    expect(select).toHaveBeenCalledExactlyOnceWith(1, "/work/1.ts", 10);
+    surface.dispose();
+  });
+
+  it("leaves the move to the chapters when a completion finishes one", () => {
+    const { surface, state, select } = fixture();
+    surface.refresh();
+    state.finishesChapter = true;
+    state.pending[0] = false;
+    surface.refresh();
+    expect(select).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+
+  it("shows a chapter's first file folded as it was", () => {
+    const { surface, files, select, expand, show } = fixture();
+    surface.revealChapter(files[2]!);
+    expect(show).toHaveBeenCalledExactlyOnceWith("/work/2.ts");
+    expect(select).toHaveBeenCalledExactlyOnceWith(2, "/work/2.ts", 10);
+    expect(expand).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+
+  it("moves on once when a keep is announced before the host confirms it", () => {
+    const { surface, state, select } = fixture();
+    surface.refresh();
+    surface.moveOn("/work/0.ts");
+    state.pending[0] = false;
     surface.refresh();
     expect(select).toHaveBeenCalledExactlyOnceWith(1, "/work/1.ts", 10);
     surface.dispose();

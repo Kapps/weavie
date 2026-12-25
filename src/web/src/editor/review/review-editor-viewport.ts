@@ -125,7 +125,7 @@ export function createReviewEditorViewport(
   mount.addEventListener("focusin", sync);
   const reveal = (top: number): void => {
     if (disposed) return;
-    scrollOwner.setScrollTop(containerTop - headerHeight + top);
+    scrollOwner.land(containerTop - headerHeight + top);
     sync();
   };
   // Native editor navigation feeds the same scroll owner as wheel and scrollbar input.

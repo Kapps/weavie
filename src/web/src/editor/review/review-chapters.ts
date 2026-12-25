@@ -55,7 +55,8 @@ export interface ChapterGroup<T> {
   files: T[];
 }
 
-const reviewed = (file: ReviewFileView): boolean => file.loaded() && !file.pending();
+/** Whether a file is loaded with nothing left to review. */
+export const reviewed = (file: ReviewFileView): boolean => file.loaded() && !file.pending();
 
 /** How many of a chapter's files have nothing left to review. */
 export const chapterReviewed = (chapter: ChapterGroup<ReviewFileView>): number =>

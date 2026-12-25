@@ -254,6 +254,27 @@ test.describe("workspaces on other machines", () => {
     await expect(location.getByRole("option")).toHaveText(["devbox", "Add remote agent…"]);
     await page.keyboard.press("Escape");
     await expect(page.locator(".session-chip.active")).toHaveAttribute("data-session-slot", "main");
+
+    // The window's own shortcuts come from this computer, whichever machine is selected.
+    const id = CommandIds.showSessions;
+    host.publishHost("commands", "catalog", {
+      commands: [
+        mockCommand({
+          id,
+          title: "Sessions",
+          runsIn: "web",
+          owner: "client",
+          executionLane: id,
+          scope: "session",
+          keys: ["$mod+Shift+n"],
+        }),
+      ],
+      keybindings: [],
+    });
+    await expect(page.locator(".session-rail-add")).toHaveAttribute(
+      "title",
+      /^New session \(.+N\)$/,
+    );
   });
 
   test("Open Remote Folder walks a machine's folders by keyboard and opens a window", async ({

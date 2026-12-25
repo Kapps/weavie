@@ -18,8 +18,8 @@ responses end to end" — is the wrong target on two counts:
   *says* makes every test a coin flip, needs live credentials in CI, and tests Anthropic, not Weavie.
 - **"Every test on both local and remote" doubles the slowest, flakiest tests to cover a small
   delta.** Headless-local and remote run *byte-for-byte the same* web bundle, WSS bridge, `HostCore`,
-  and `Weavie.Core`. Remote only adds the `Weavie.Runner` control plane (port alloc, token,
-  worktree-per-session, worker spawn) in front of the identical worker. Re-running a functional
+  and `Weavie.Core`. Remote only adds `Weavie.Runner` (worker spawn, token, forwarding under a
+  path of its address) in front of the identical worker. Re-running a functional
   journey on remote re-executes code already proven under headless.
 
 ## Principles

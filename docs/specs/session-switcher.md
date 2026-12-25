@@ -1,7 +1,7 @@
 # Session switcher
 
-The left rail (56px) shows every session on every connected backend — this machine's first, then each remote's —
-as its status dot over the first two words of its title: the name it was given, else its branch's readable name.
+The left rail (56px) shows every session of the window's workspace ([workspaces.md](workspaces.md)) — this machine's
+first, then each remote's — as its status dot over the first two words of its title: the name it was given, else its branch's readable name.
 Loaded sessions come first; parked (unloaded) ones fold behind one toggle, collapsed by default and shared with the
 panel's Parked section (`parkedCollapsed` in `rail-state.json`). Hiding a session means unloading it; there is no
 separate working set. The session panel carries the full names and what each agent is doing; the cloud button only
@@ -19,7 +19,9 @@ adds and disconnects remote agents.
   button) docks it in the rail's place, pushing the panes and grouping sessions as Needs you / Working /
   Finished / Idle / Parked, with idle sessions listed by how recently they were active; it starts pinned, and the pin persists in `rail-state.json`. Arrows, Enter, and Escape drive it, and while it's in use
   (hover- or keyboard-opened, or pinned under the pointer or focus) 1–9 switch straight to that numbered session.
-- **Mobile** keeps the full list in the Sessions surface (no rail there), grouped and ordered like the pinned panel; on desktop that modal is new-session only.
+- **Mobile** keeps the full list in the Sessions surface (no rail there), grouped and ordered like the pinned panel; on
+  desktop that modal is new-session only. Its title is the workspace's name, a menu that switches to another of the
+  machine's workspaces or opens a folder.
 
 ## Activity line
 

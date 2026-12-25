@@ -49,7 +49,7 @@ handler or wait for one.
    leaves it running, but update probation fails it so a bad build rolls back. A responsive worker with an active
    operation remains on probation, so a deterministic stuck replay cannot reset the breaker before its deadline;
    no-deadline operations are excluded, so an open dialog cannot pin probation. `/control/health` is mandatory in
-   runner↔worker spawn contract 3. Launch arguments, worker status, hot updates, respawns, confirmation, and rollback
+   the runner↔worker spawn contract. Launch arguments, worker status, hot updates, respawns, confirmation, and rollback
    all require an exact contract match; no worker runs with a reduced supervision surface.
 
 ## Severity

@@ -19,48 +19,43 @@ So a remote backend must be `wss://` with a cert the **client OS already trusts*
 (It's why remote sessions "worked via headless": there the browser was pointed straight at the worker over an
 insecure origin, so same-origin `ws://` was allowed. The native app is pinned to a secure origin.)
 
-## The mechanism: advertise an external base, terminate TLS in front
+## The mechanism: one address, terminate TLS in front
 
-Terminating TLS is a reverse proxy's job, not the runner's. The runner's only job is to **advertise an
-`https://` worker URL** from which the page derives `wss://` — the web already does that scheme math
-(`pageUrlToBridgeWs`, `resolveBridgeWsUrl`: `https → wss`), so **no web change is needed**. Everything binds
-loopback; a TLS terminator in front maps a public https port to each loopback port.
+Terminating TLS is a reverse proxy's job, not the runner's. The runner serves everything of its machine under one
+address: its own pages and machine API, and each workspace's worker under `/w/<id>/`
+([workspaces.md](workspaces.md)). The page derives `wss://` from an `https://` address, so a TLS terminator only has to
+map one public https port to the runner's loopback port.
 
 ```mermaid
 flowchart LR
     subgraph box["the box"]
         TERM["TLS terminator<br/>(tailscale serve / Caddy / nginx)"]
-        RUN["runner control plane<br/>127.0.0.1:8800"]
-        WK["worker headless<br/>127.0.0.1:8701 (--remote)"]
+        RUN["runner<br/>127.0.0.1:8800"]
+        W1["worker<br/>127.0.0.1, any port"]
+        W2["worker<br/>127.0.0.1, any port"]
+        TERM -- loopback --> RUN
+        RUN -- "/w/1/…" --> W1
+        RUN -- "/w/2/…" --> W2
     end
     APP["app @ secure origin<br/>(native WebView)"]
-    APP -- "https GET /backend" --> TERM
-    TERM -- loopback --> RUN
-    APP -- "wss /weavie-bridge" --> TERM
-    TERM -- loopback --> WK
-    RUN -. "/backend → { clean url, transport token }" .-> APP
+    APP -- "wss /w/1/weavie-bridge" --> TERM
 ```
 
-This is owned by `ITlsFront` (internal to `Weavie.Runner`): it chooses the bind addresses and builds the URL
-`/backend` returns. Three modes, selected by `--tls`:
+This is owned by `ITlsFront` (internal to `Weavie.Runner`): it chooses the address the runner binds and names the URL it
+is reached at. Three modes, selected by `--tls`:
 
-| `--tls` | Binds | `/backend` url | TLS terminated by |
+| `--tls` | Binds | Reached at | TLS terminated by |
 | --- | --- | --- | --- |
-| `none` *(default)* | loopback only | `http://<reqHost>:<workerPort>/index.html` | nobody — local / headless use |
-| `proxy` | loopback | `https://<public-host>:8443/index.html` | an operator-run terminator (`--public-host` required) |
-| `tailscale` | loopback | `https://<magicdns>:8443/index.html` | `tailscale serve` (the runner sets it up) |
+| `none` *(default)* | loopback only | `http://127.0.0.1:<port>` | nobody: local / headless use |
+| `proxy` | loopback | `https://<public-host>` | an operator-run terminator (`--public-host` required) |
+| `tailscale` | loopback | `https://<magicdns>` | `tailscale serve` (the runner sets it up) |
 
-**Fail closed.** `none` is allowed only on a loopback bind; a non-loopback `--bind`/`--worker-bind` without TLS
-is **refused at startup** (the old raw-Tailscale-no-TLS posture is retired — exposing the runner now means
-terminating TLS). `proxy` without `--public-host` is refused. Secured modes front loopback themselves, so they
-ignore a network `--bind`.
+`--https-port` picks a public port other than 443.
 
-### Why a fixed worker port
-
-A terminator maps a public https port → the worker's loopback port, and that mapping must survive worker
-restarts (the supervisor relaunches a crashed worker). So secured modes **pin** the worker's loopback port
-(`--worker-port`, default `8701`) instead of allocating a random one — the front/proxy mapping set up once stays
-valid across restarts. Local `none` mode keeps allocating a free port (nothing fronts a fixed one).
+**Fail closed.** `none` is allowed only on a loopback bind; a non-loopback `--bind` without TLS is **refused at startup**
+(the old raw-Tailscale-no-TLS posture is retired: exposing the runner now means terminating TLS). `proxy` without
+`--public-host` is refused. Secured modes front loopback themselves, so they ignore a network `--bind`. Workers always
+bind loopback, on a port the system hands out.
 
 ## The Tailscale turnkey path
 
@@ -74,37 +69,38 @@ Tailscale is already the remote-session substrate, so this adds no new dependenc
 `TailscaleServeFront` at construction:
 
 1. discovers the node's MagicDNS name (`tailscale status --json` → `Self.DNSName`);
-2. maps the control + worker https ports (`tailscale serve --bg --https=<p> http://127.0.0.1:<loopback>`);
-3. advertises `https://<magicdns>:8443/index.html` and prints `https://<magicdns>` as the browser entry.
+2. maps the https port to the runner (`tailscale serve --bg --https=<p> http://127.0.0.1:<loopback>`);
+3. prints `https://<magicdns>` as the address to add in an app or open in a browser.
 
 It **fails loudly** (and the runner exits) when tailscale is missing, logged out, or the tailnet lacks
-HTTPS/MagicDNS — never a silent half-set-up state. Dispose clears both serve mappings.
+HTTPS/MagicDNS — never a silent half-set-up state. Dispose clears the serve mapping.
 
 ```mermaid
 sequenceDiagram
-    participant APP as app (secure origin)
+    participant APP as page (secure origin)
+    participant H as the page's own host
     participant TS as tailscaled (serve, *.ts.net cert)
     participant RUN as runner (loopback)
     participant WK as worker (loopback, --remote)
-    APP->>TS: GET https://box.tnet.ts.net/backend (Bearer)
+    APP->>H: where is this workspace on devbox?
+    H->>TS: GET https://box.tnet.ts.net/workspaces/find (Bearer)
     TS->>RUN: proxied to 127.0.0.1:8800 (TLS terminated, trusted cert)
-    RUN-->>APP: { url: https://box.tnet.ts.net:8443/index.html, token }
-    APP->>APP: pageUrlToBridgeWs → wss://box.tnet.ts.net:8443/weavie-bridge?token
+    RUN-->>H: its path /w/1/ and bridge token
+    H-->>APP: https://box.tnet.ts.net/w/1/?token
     APP->>TS: wss upgrade (trusted cert, no mixed-content block)
-    TS->>WK: proxied WS upgrade; remote mode token-gates, skips CSWSH
+    TS->>RUN: proxied WS upgrade
+    RUN->>WK: forwarded; remote mode token-gates, skips CSWSH
     Note over APP,WK: terminal + fs + LSP all ride this one wss
 ```
 
-For a top-level browser visit, the control origin brokers authentication without exposing either token. A form
+For a top-level browser visit, the runner's root brokers authentication without exposing either token. A form
 POST establishes the runner cookie and terminates on a no-store acceptance page; its same-origin refresh starts
-a fresh GET, keeping the form's strict `form-action 'self'` CSP out of the later cross-port redirect chain. Once
-the worker is ready, that GET sets its token-derived cookie too and redirects to the clean worker URL. Host-only
-cookies are shared by ports on the same hostname, which is why the runner rejects a worker URL whose hostname
-differs from the one in the browser request.
+a fresh GET, keeping the form's strict `form-action 'self'` CSP out of the later redirect. Once the worker is ready,
+that GET sets the workers' token-derived cookie too and redirects to the workspace's path.
 
-The terminator is interchangeable: the same loopback worker fronted by Caddy/nginx with a real-domain
+The terminator is interchangeable: the same loopback runner fronted by Caddy/nginx with a real-domain
 Let's Encrypt cert is `--tls proxy --public-host <domain>`, no other change. A future **kernel-mode**
-`tailscale cert` + Kestrel-direct-HTTPS front (the worker terminates TLS itself on a box with the tailnet IP
+`tailscale cert` + Kestrel-direct-HTTPS front (the runner terminates TLS itself on a box with the tailnet IP
 bound) is a fourth `ITlsFront` — the seam is in place; deferred until a case needs it.
 
 ## LSP reconnection resync
@@ -129,7 +125,7 @@ server needs a server-side "channels survived" ack; deferred.
 ## Status
 
 Built on `worktree-lsp-over-bridge`. Host + runner compile under the zero-warning gate; `Weavie.Runner.Tests`
-covers the option parsing (modes, fail-closed, worker-port pinning) and the fronts (URL building, serve setup +
+covers the option parsing (modes, fail-closed) and the fronts (URL building, serve setup +
 teardown, loud failures) against a fake CLI; `Weavie.Hosting.Tests` covers the reconnect resync; the black-box
 `Weavie.Remote.Tests` still drive the real runner + worker over loopback. Remaining: an end-to-end run on a real
 tailnet confirming completion/hover resolve over `wss://` with a trusted cert and no mixed-content block.

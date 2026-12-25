@@ -72,11 +72,12 @@ Most ACP agents, Claude and Codex included, run the matching CLI on your machine
 1. Download the Runner from the [latest stable release](https://github.com/Kapps/weavie/releases/latest). Prebuilt binaries are Linux only.
 2. With Tailscale, enable Tailscale Serve in your admin console.
 3. Start the runner with a token you generate and keep:
-   `./current/Weavie.Runner --tls tailscale --token <random token> --workspace <folder to serve>`
+   `./current/Weavie.Runner --tls tailscale --token <random token>`
    Add `--auto-update` to keep it current. The client should match the runner's version.
-4. For a browser or phone, open the HTTPS URL the runner prints and enter the token once. On a phone, add it to the home screen as a PWA.
+4. For a browser or phone, open the HTTPS URL the runner prints, enter the token once and open a folder. On a phone, add it to the home screen as a PWA. Tap the workspace's name there to switch to another.
 5. In a native client, open the Cloud section of the rail and choose **Add Remote Agent**. Enter the runner's URL (`https://<servername>.tail<random>.ts.net`) and the same token.
-6. New sessions can now run locally or on the runner.
+6. New sessions can now run locally or on the runner, in any workspace. The first one in a workspace asks for its folder there, or clones it.
+7. To work on a folder with no copy on your computer, choose **Open Remote Folder** on the home screen or in the File menu.
 
 ## Contributing
 

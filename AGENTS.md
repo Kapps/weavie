@@ -54,6 +54,8 @@ One sentence per concept. Read the linked doc before working in that area.
   operation, never its session. [docs/specs/message-operation-supervision.md](docs/specs/message-operation-supervision.md)
 - **Session file activity** — each session orders saves, file changes and watcher invalidations through one
   drainable stream of facts. [docs/concepts/session-file-activity.md](docs/concepts/session-file-activity.md)
+- **Workspaces** — a window is a workspace, recognised on every machine by its main repo's `origin`; a runner serves many,
+  each in a worker process of its own. [docs/specs/workspaces.md](docs/specs/workspaces.md)
 - **Multi-repo workspaces** — a workspace holds sessions from any number of repos; git and repo-settings
   questions are asked of a session's `Repo`, never of the host.
   [docs/specs/multi-repo-workspaces.md](docs/specs/multi-repo-workspaces.md)

@@ -1,11 +1,11 @@
 # Runner auto-update
 
-**Status:** draft — design agreed and pressure-tested against the code; not yet built.
+**Status:** implemented.
 
 The runner (`src/Weavie.Runner`) is a long-lived daemon on a dedicated box. Today it runs whatever
 build it was started from, forever; getting a new version means SSH-ing in, rebuilding, and
-restarting by hand. This spec makes the **worker** (`Weavie.Headless`, the process that actually
-changes day-to-day) auto-update from the selected stable or latest channel, while the **runner itself stays on
+restarting by hand. This spec makes the **workers** (`Weavie.Headless`, one per open workspace, the processes that
+actually change day-to-day) auto-update from the selected stable or latest channel, while the **runner itself stays on
 its version until restarted** — deliberately.
 
 ## Design principle: update the workers, not the updater
@@ -121,12 +121,15 @@ The runner polls the Releases API for a build number above its staged-latest, ho
 
 The runner owns orchestration; every step that touches the worker's lifecycle runs **behind
 `BackendManager`'s existing `_gate`** (new methods on it, e.g. `RestartInPlace`), because
-`Ensure()` fires on any `/backend` hit and must not race the updater into disposing the supervisor
+`Ensure()` fires whenever its workspace is opened and must not race the updater into disposing the supervisor
 or replacing the backend/port. When auto-update manages the backend, `Ensure`'s `Failed` branch no
 longer re-provisions — the updater owns that transition and **preserves the `WorkspaceBackend`'s
-port and token**, which is what keeps reconnecting tabs authenticated and
-the TLS-front mapping (pinned worker port, `TailscaleServeFront` maps once at construction) valid
-across the swap.
+port and token**, which is what keeps reconnecting tabs authenticated and forwarded across the swap.
+
+Each open workspace has a worker of its own and goes through steps 2–6 by itself, when its own sessions are quiet. Until
+then it stays on the old build. The staged build is confirmed good once every running workspace has passed probation on
+it. A workspace that worked before and fails on it marks the build bad, so no other workspace takes it from then on. The
+status page shows the workspace that needs a person most.
 
 1. **Poll** (only when `--auto-update` is on): a release build number above the staged one →
    download, verify digest, and compare `manifest.json`'s `spawnContract` with the runner's exact
@@ -268,8 +271,10 @@ user is:
 ## Version skew: the spawn contract
 
 Runner and worker must agree exactly on the launch surface: the argv contract
-(`--remote --port --bind --workspace --token --spawn-contract`) and the bridge/control endpoints on
-the given port. Contract 2 requires `/control/health`. The runner passes its compiled generation at
+(`--remote --port --bind --workspace --runner --token --spawn-contract`, without `--workspace` for the home screen) and the bridge/control endpoints on
+the given port. Contract 4 is one worker per workspace, served under a path of the runner's address. The contract also
+covers the files workers share under `~/.weavie`: during an update two builds use them at once, so a change to a shared
+file's format needs a new contract. The runner passes its compiled generation at
 every spawn; Headless rejects a missing or different generation before startup, and `/control/status`
 reports the worker's compiled generation for runtime confirmation.
 
@@ -277,7 +282,7 @@ A same-contract bundle can drain and hot-swap its worker. The updater refuses ev
 staging, and rollback refuses a different-contract target. Install and restart the matching whole bundle when
 the contract changes.
 
-There is no compatibility protocol or mixed-version mode. Contract 2 requires a matching runner and worker.
+There is no compatibility protocol or mixed-version mode.
 
 The page/worker bridge evolves additively during the same rolling swap. Each socket negotiates its ready
 replay protocol through `host-info`: workers that advertise protocol 1 must send the correlated replay-tail
@@ -321,9 +326,6 @@ Poll cadence is fixed (15 min) — a knob would be a liability before anyone nee
   makes worker bounces conversation-lossless, which is the bar v1 sets.
 - **Worktree-session view-state durability** (open editor tabs) — specified in
   `docs/specs/remote-sessions.md`, unbuilt, and an independent improvement.
-- **Multi-workspace rolling updates** — the runner manages a single `WorkspaceBackend` today
-  (`src/Weavie.Runner/BackendManager.cs:16`); per-workspace drain becomes relevant only if that
-  changes.
 - **Non-Linux runners** — the release pipeline ships `runner-linux-x64` and `runner-linux-arm64` only
   (`.github/runner-platforms.json`); a runner updates from the bundle matching its own runtime identifier.
   A manually selected source whose updater downloads only the x64 bundle yields an arm64 bundle that cannot

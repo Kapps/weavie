@@ -63,7 +63,8 @@ don't expect a live model. The full functional suite runs on the **headless** pr
   shows* the scenario, then run `corepack pnpm run capture` from `src/web`. The clip lands in
   `src/web/e2e/.recordings/` (gitignored). The committed `defaultTour` is the frozen frame of
   reference — never edit it; the per-change tour lives only in `tour.local.mjs`. For remote-session
-  features, `node e2e/capture-remote.mjs` boots a local host + runner and records that flow.
+  features, write the tour as a spec for `e2e/tour/video.config.ts` that boots a runner and a local host
+  together, as `e2e/paired-device-settings.spec.ts` does.
 
 The recording must actually *show* the behavior under test — a clip of the app idling proves nothing.
 

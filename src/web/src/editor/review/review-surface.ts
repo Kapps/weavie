@@ -26,6 +26,8 @@ export interface UnifiedReviewSurface extends Omit<TabPresenter, "signal"> {
   revealChapter(first: ReviewFileView): void;
   /** Moves on from a finished file: to the next chapter once its own is finished, else to the next pending file. */
   moveOn(path: string): void;
+  /** Whether a mounted file shows all it will: its painted diff, why that failed, or nothing. */
+  shown(file: ReviewFileView): boolean;
 }
 
 export interface ReviewSectionRegistry {
@@ -74,17 +76,26 @@ export function createReviewSurface(surface: {
   let selectedPending = false;
   const indexOf = (path: string): number =>
     surface.files().findIndex((file) => normalizePath(file.summary().path) === normalizePath(path));
+  const shown = (file: ReviewFileView): boolean => {
+    const key = normalizePath(file.summary().path);
+    const diff = file.diff();
+    return (
+      sections.has(key) ||
+      failures.has(key) ||
+      file.collapsed() ||
+      (file.loaded() && (diff === null || !hasReviewChanges(diff)))
+    );
+  };
   const settle = (): void => {
     if (pending === null || !pending.ready) return;
     const section = sections.get(normalizePath(pending.location.path));
     if (section === undefined) {
       const file = surface.files()[indexOf(pending.location.path)];
-      const diff = file?.diff();
       if (file === undefined) {
         pending.fail(new Error("This file is no longer in the review."));
         return;
       }
-      if (!file.collapsed() && (!file.loaded() || (diff != null && hasReviewChanges(diff)))) return;
+      if (!shown(file)) return;
       const operation = pending;
       pending = null;
       operation.finish();
@@ -234,6 +245,7 @@ export function createReviewSurface(surface: {
     reveal: (path, line) => reveal({ path, line }, "line"),
     revealFile: (path, line) => reveal({ path, line }, "file-start"),
     revealChapter,
+    shown,
     moveOn: (path) => {
       const file = surface.files()[indexOf(path)];
       if (file !== undefined) moveOn(file);

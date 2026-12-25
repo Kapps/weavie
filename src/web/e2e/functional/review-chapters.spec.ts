@@ -501,26 +501,24 @@ for (const order of ["Show Chapters", "Show One Chapter"]) {
   });
 }
 
-test("a short chapter, and a file in one, open as high as the review can scroll", async ({
+test("a short chapter, and a file in one, open as high as the review can scroll and stay there", async ({
   page,
   weavie,
 }) => {
   test.setTimeout(60_000);
   await openChapters(page, weavie.workspace, "Show One Chapter", PLAN, 12, 1);
   const reading = page.locator(".review-chapter-bar-title");
+  const scrolled = (): Promise<{ at: number; end: number }> =>
+    page
+      .locator(".unified-review-diffs [role=scrollbar][aria-valuemax]")
+      .first()
+      .evaluate((bar) => ({ at: Number(bar.ariaValueNow), end: Number(bar.ariaValueMax) }));
   const opened = async (title: string, files: string[]): Promise<void> => {
     await expect(reading).toHaveText(title);
     // A file has its real height once its lines show.
     for (const name of files)
       await expect(section(page, name).locator(".view-line").last()).toBeVisible();
-    await expect
-      .poll(() =>
-        page
-          .locator(".unified-review-diffs [role=scrollbar][aria-valuemax]")
-          .first()
-          .evaluate((bar) => Number(bar.ariaValueMax) - Number(bar.ariaValueNow)),
-      )
-      .toBe(0);
+    await expect.poll(async () => (await scrolled()).end - (await scrolled()).at).toBe(0);
   };
   await page.locator(".unified-review-tree-row.chapter").first().click();
   await section(page, "gamma.ts")
@@ -533,6 +531,14 @@ test("a short chapter, and a file in one, open as high as the review can scroll"
   await page.getByTitle(/^Next Chapter/).click();
   await page.locator(".review-chapter-bar").getByRole("button", { name: "Keep Chapter" }).click();
   await opened("The base everything uses", ["gamma.ts"]);
+
+  // Once it has landed, an agent's edit makes the review longer and leaves the reader where they are.
+  await frames(page, 5);
+  const { at, end } = await scrolled();
+  await appendFile(join(weavie.workspace, "gamma.ts"), "\nexport const more = 1;".repeat(25));
+  await expect.poll(async () => (await scrolled()).end).toBeGreaterThan(end + 200);
+  await frames(page, 5);
+  expect((await scrolled()).at).toBe(at);
 });
 
 test("keeping a file that isn't the one being read finishes its chapter, though the click takes no focus", async ({

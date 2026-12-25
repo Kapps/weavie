@@ -25,7 +25,7 @@ export interface ReviewScroll {
   /** The viewport's height from the owner's own scroll dimensions, so callers never measure the DOM. */
   getViewportHeight(): number;
   setScrollTop(top: number): void;
-  /** Scrolls to `top`. A list still too short for it goes the rest of the way as it grows, until anything else moves. */
+  /** Scrolls to `top`, going the rest of the way as the files reach their real heights if the list is too short. */
   land(top: number): void;
   /** Ends a landing where it is. */
   stay(): void;
@@ -40,11 +40,15 @@ export interface ReviewScroll {
 // Monaco's editor width keeps the thumb grabbable beside the Windows 6px edge resize strip.
 const SCROLLBAR_SIZE = 14;
 
-/** Scrolls `content` inside `element`, holding what is on screen in place when the bars `above` it come and go. */
+/**
+ * Scrolls `content` inside `element`, holding what is on screen in place when the bars `above` it come and go.
+ * `settled` says whether every mounted file shows all it will.
+ */
 export function createReviewScroll(
   element: HTMLElement,
   content: HTMLElement,
   above: HTMLElement,
+  settled: () => boolean,
 ): ReviewScroll {
   const state = new Scrollable({
     forceIntegerValues: false,
@@ -99,14 +103,27 @@ export function createReviewScroll(
   };
   let contentHeight = 0;
   let landing: number | undefined;
+  let watch = 0;
   const getScrollTop = (): number => scrollable.getScrollPosition().scrollTop;
   const setScrollTop = (scrollTop: number): void => {
     landing = undefined;
     update(() => scrollable.setScrollPosition({ scrollTop }));
   };
+  // A file's size arrives in the frame after it shows, so two settled frames in a row end the landing. The list then
+  // grows only by an edit, which must not move the reader.
+  const watchLanding = (before: boolean): void => {
+    cancelAnimationFrame(watch);
+    watch = requestAnimationFrame(() => {
+      const now = settled();
+      if (now && before) landing = undefined;
+      if (landing !== undefined) watchLanding(now);
+    });
+  };
   const land = (top: number): void => {
     setScrollTop(top);
-    if (getScrollTop() < top) landing = top;
+    if (getScrollTop() >= top) return;
+    landing = top;
+    watchLanding(false);
   };
   const scrollBy = (delta: number): void =>
     scrollable.setScrollPosition({ scrollTop: getScrollTop() + delta });
@@ -244,6 +261,7 @@ export function createReviewScroll(
     wheel: (event) =>
       scrollable.delegateScrollFromMouseWheelEvent(event as WheelEvent & IMouseWheelEvent),
     dispose: () => {
+      cancelAnimationFrame(watch);
       offMiddleClick();
       offTouch();
       offOptions();

@@ -1,4 +1,4 @@
-import { type Accessor, createMemo } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { type ChapterGroup, chapterSettled, reviewed } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
 
@@ -12,9 +12,9 @@ export interface ChapterNavigation {
   follows(id: number): boolean;
   /** Moves from chapter `id`, or the one being read, to the next or previous chapter's heading. */
   step(delta: 1 | -1, id: number | undefined): boolean;
-  /** Keeps chapter `id`, or the one being read, then moves on from it; a settled chapter just moves on. */
+  /** Keeps chapter `id`, or the one being read, then moves on from it; a settled chapter just moves to the next. */
   keep(id: number | undefined): boolean;
-  /** Moves on from the chapter `file` was the last to finish; false while it, or nothing in the review, has more. */
+  /** Moves on from the chapter `file` finishes; false while that chapter, or nothing in the review, has more. */
   finish(file: ReviewFileView): boolean;
 }
 
@@ -49,17 +49,23 @@ export function createChapterNavigation(deps: {
     const at = indexOf(id);
     return at < 0 ? undefined : deps.chapters()[at + delta];
   };
-  /** On from a finished chapter: to the next one's heading, or from the last back to the first file still left. */
-  const leave = (chapter: ChapterGroup<ReviewFileView>): boolean => {
-    const next = beside(chapter.id, 1);
-    if (next !== undefined) return reveal(next.id);
+  // The last chapter has none to move on to, so finishing it goes back to the first file still left. That waits for
+  // the host to confirm the keep: until then, a chapter kept just before would look unfinished.
+  const goBack = (): boolean => {
     const left = deps
       .chapters()
-      .flatMap((other) => (other.id === chapter.id ? [] : other.files))
+      .flatMap((chapter) => chapter.files)
       .find((file) => !reviewed(file));
     if (left !== undefined) deps.openFile(left);
     return left !== undefined;
   };
+  const [closing, setClosing] = createSignal<number>();
+  createEffect(() => {
+    const chapter = deps.chapters().find((candidate) => candidate.id === closing());
+    if (chapter === undefined || !chapterSettled(chapter)) return;
+    setClosing(undefined);
+    untrack(() => current()?.id === chapter.id && goBack());
+  });
   return {
     current,
     reveal,
@@ -74,16 +80,19 @@ export function createChapterNavigation(deps: {
       const chapter = deps.chapters()[indexOf(id)];
       if (chapter === undefined) return false;
       const kept = deps.keep(chapter.id);
-      const moved = (kept || chapterSettled(chapter)) && leave(chapter);
-      return kept || moved;
+      const next = beside(chapter.id, 1);
+      if (next !== undefined) return (kept || chapterSettled(chapter)) && reveal(next.id);
+      if (kept) setClosing(chapter.id);
+      return kept;
     },
     finish: (file) => {
       const left = (chapter: ChapterGroup<ReviewFileView>): boolean =>
         chapter.files.some((other) => other !== file && !reviewed(other));
       const chapter = holding(file);
-      return (
-        chapter !== undefined && !left(chapter) && deps.chapters().some(left) && leave(chapter)
-      );
+      if (chapter === undefined || left(chapter) || !deps.chapters().some(left)) return false;
+      const next = beside(chapter.id, 1);
+      if (next !== undefined) return reveal(next.id);
+      return !reviewed(file) || goBack();
     },
   };
 }

@@ -305,7 +305,7 @@ export function UnifiedReview(props: {
     getScrollTop: () => scroll()!.getScrollTop(),
     setScrollTop: (top) => scrollTo(top),
     focus: () => scroller?.focus(),
-    // Not the app's DeferredFocus: the palette hands focus back after starting a step, which would end that step's.
+    // Not the app's DeferredFocus: a step to another chapter closes the focused editor, which would end that one.
     captureFocus: () => {
       const from = document.activeElement;
       return (focus) => {
@@ -466,7 +466,12 @@ export function UnifiedReview(props: {
   };
   onMount(() => {
     const element = scroller!;
-    const owner = createReviewScroll(element, virtualList!, noticesElement!);
+    const owner = createReviewScroll(element, virtualList!, noticesElement!, () =>
+      rows().every(({ index }) => {
+        const file = files()[index];
+        return file === undefined || surface.shown(file);
+      }),
+    );
     // Measured inside the laid-out scroller, before any saved position is restored against the list below it.
     setOverviewHeight(overviewElement!.getBoundingClientRect().height);
     measureTitle();

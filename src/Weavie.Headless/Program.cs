@@ -24,7 +24,7 @@ string wwwroot = WorkspaceHttpServerOptions.HeadlessWebRoot(AppContext.BaseDirec
 int port = ResolvePort(args);
 string? runnerUrl = Argument(args, "--runner");
 string workspaceOverride = Argument(args, "--workspace") ?? Environment.GetEnvironmentVariable("WEAVIE_SERVE_WORKSPACE") ?? string.Empty;
-var (listen, listenError) = ListenMode.Resolve(args);
+var (listen, listenError) = ListenMode.Resolve(args, Console.In);
 if (listen is null) {
 	Console.Error.WriteLine($"[weavie-headless] {listenError}");
 	return 1;
@@ -92,7 +92,9 @@ if (transport is HostTransport.Local) {
 	instances.TryStart();
 }
 Console.WriteLine($"[weavie-headless] workspace: {(workspace is Workspace.Local ? workspace.Key : "none")}");
-Console.WriteLine($"[weavie-headless] token {core.WorkspaceAccessToken}");
+if (listen is ListenMode.Local) {
+	Console.WriteLine($"[weavie-headless] token {core.WorkspaceAccessToken}");
+}
 Console.WriteLine($"[weavie-headless] open  {core.WorkspacePageUrl}  in a browser");
 Console.Out.Flush();
 using var shutdown = new CancellationTokenSource();

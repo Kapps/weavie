@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForOutputLines } from "./process-output.mjs";
@@ -26,6 +26,9 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
   };
   const tempEnv = process.platform === "win32" ? { TMP: temp, TEMP: temp } : { TMPDIR: temp };
   const runnerToken = randomBytes(16).toString("hex");
+  const credentials = join(fake.home, ".weavie", "credentials");
+  await mkdir(credentials, { recursive: true });
+  await writeFile(join(credentials, "runner.key"), runnerToken);
 
   let log = "";
   const proc: ChildProcess = spawn(
@@ -38,8 +41,6 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
       "0",
       "--bind",
       "127.0.0.1",
-      "--token",
-      runnerToken,
     ],
     { env: { ...process.env, ...fake.env, ...tempEnv }, stdio: ["ignore", "pipe", "pipe"] },
   );

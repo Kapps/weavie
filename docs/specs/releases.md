@@ -126,8 +126,8 @@ failed workflow steps; they never authorize moving a channel to an incomplete re
 ```
 
 Without the flag, updates are off. Unknown channels and duplicate flags fail at startup. The
-selected channel is visible on the runner status page. Authentication uses `--github-token` for
-private release feeds.
+selected channel is visible on the runner status page. Private release feeds authenticate with the
+GitHub token in `~/.weavie/credentials/runner-github.key`.
 
 Stable resolves `git/ref/tags/stable`, loads the annotated tag object to obtain `vX.Y.Z`, then reads
 that version's release assets and digests. Once resolved, the immutable version pins the download

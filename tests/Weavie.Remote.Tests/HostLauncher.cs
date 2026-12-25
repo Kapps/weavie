@@ -80,6 +80,7 @@ public sealed class HostHandle : IAsyncDisposable {
 		var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		var psi = new ProcessStartInfo("dotnet") {
+			RedirectStandardInput = true,
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			UseShellExecute = false,
@@ -116,6 +117,10 @@ public sealed class HostHandle : IAsyncDisposable {
 			new InvalidOperationException($"host exited (code {SafeExit(process)}) before ready:\n{Snapshot(output)}"));
 
 		process.Start();
+		// A remote worker takes its token here; the other hosts read nothing.
+		using (process.StandardInput) {
+			process.StandardInput.WriteLine(Tokens.Correct);
+		}
 		process.BeginOutputReadLine();
 		process.BeginErrorReadLine();
 
@@ -166,6 +171,7 @@ public sealed class HostHandle : IAsyncDisposable {
 		string dll, IReadOnlyList<string> args, TimeSpan timeout) {
 		var output = new StringBuilder();
 		var psi = new ProcessStartInfo("dotnet") {
+			RedirectStandardInput = true,
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			UseShellExecute = false,
@@ -180,6 +186,7 @@ public sealed class HostHandle : IAsyncDisposable {
 		process.OutputDataReceived += (_, e) => { if (e.Data is not null) { lock (output) { output.AppendLine(e.Data); } } };
 		process.ErrorDataReceived += (_, e) => { if (e.Data is not null) { lock (output) { output.AppendLine(e.Data); } } };
 		process.Start();
+		process.StandardInput.Close();
 		process.BeginOutputReadLine();
 		process.BeginErrorReadLine();
 

@@ -271,8 +271,9 @@ user is:
 ## Version skew: the spawn contract
 
 Runner and worker must agree exactly on the launch surface: the argv contract
-(`--remote --port --bind --workspace --runner --token --spawn-contract`, without `--workspace` for the home screen) and the bridge/control endpoints on
-the given port. Contract 4 is one worker per workspace, served under a path of the runner's address. The contract also
+(`--remote --port --bind --workspace --runner --spawn-contract`, without `--workspace` for the home screen), the worker's
+token as the first line of its standard input, and the bridge/control endpoints on
+the given port. A worker serves one workspace, under a path of the runner's address. The contract also
 covers the files workers share under `~/.weavie`, listed in [workspaces.md](workspaces.md): during an update two builds use them at once, so a change to a shared
 file's format needs a new contract. The runner passes its compiled generation at
 every spawn; Headless rejects a missing or different generation before startup, and `/control/status`
@@ -295,7 +296,7 @@ Runner CLI/env surface, matching the existing `RunnerOptions` pattern (args → 
 
 - `--auto-update [stable|latest]` — omitted: off; bare flag: stable; explicit channel: that feed.
 - `--manual-restart` — with `--auto-update`: download and stage updates, apply one only on restart-now.
-- `--github-token` / `WEAVIE_RUNNER_GITHUB_TOKEN` — required for a private repo; anonymous
+- `~/.weavie/credentials/runner-github.key` — a GitHub token, required for a private repo; anonymous
   otherwise.
 
 Poll cadence is fixed (15 min) — a knob would be a liability before anyone needs it.

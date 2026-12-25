@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using Weavie.Core.Credentials;
 
 namespace Weavie.Runner;
 
@@ -19,9 +20,17 @@ public enum TlsMode {
 }
 
 /// <summary>
-/// Resolved configuration for the runner daemon (CLI args, then environment, then defaults).
+/// Resolved configuration for the runner daemon (CLI args, then environment, then defaults). Its secrets come only
+/// from the credential store: every account on the machine can read a process's arguments, and its children inherit
+/// its environment.
 /// </summary>
 public sealed partial record RunnerOptions {
+	/// <summary>The credential id of <see cref="RunnerToken"/>.</summary>
+	internal const string RunnerCredential = "runner";
+
+	/// <summary>The credential id of <see cref="GitHubToken"/>.</summary>
+	internal const string GitHubCredential = "runner-github";
+
 	/// <summary>Path to the Weavie.Headless executable or <c>.dll</c> the workers run.</summary>
 	public required string HeadlessPath { get; init; }
 
@@ -52,15 +61,29 @@ public sealed partial record RunnerOptions {
 	/// <summary>Whether a downloaded update waits for the user's Restart Now (<c>--manual-restart</c>).</summary>
 	public bool ManualRestart { get; init; }
 
-	/// <summary>GitHub token for the update poll/download (<c>--github-token</c>); public repos work anonymously.</summary>
+	/// <summary>GitHub token for the update poll/download; public repos work anonymously.</summary>
 	public string? GitHubToken { get; init; }
 
 	/// <summary>
-	/// Builds the options from args + environment, generating a token when none is supplied. Returns
-	/// <c>(null, error)</c> when the worker binary can't be located or an unsafe combination is requested, so the
-	/// runner fails loudly at startup instead of exposing an unencrypted endpoint or crash-looping a dead path.
+	/// Builds the options from args + environment + <paramref name="credentials"/>, saving a new token there when it
+	/// has none. Returns <c>(null, error)</c> when the worker binary can't be located or an unsafe combination is
+	/// requested, so the runner fails loudly at startup instead of exposing an unencrypted endpoint or crash-looping
+	/// a dead path.
 	/// </summary>
-	public static (RunnerOptions? Options, string? Error) Resolve(string[] args) {
+	public static (RunnerOptions? Options, string? Error) Resolve(string[] args, FileCredentialStore credentials) {
+		ArgumentNullException.ThrowIfNull(credentials);
+		foreach (var (id, flag, variable) in new[] {
+			(RunnerCredential, "--token", "WEAVIE_RUNNER_TOKEN"),
+			(GitHubCredential, "--github-token", "WEAVIE_RUNNER_GITHUB_TOKEN"),
+		}) {
+			if (args.Any(arg => arg == flag || arg.StartsWith(flag + "=", StringComparison.Ordinal))) {
+				return (null, $"{flag} shows its value to every account on this machine. Put it in {credentials.PathFor(id)} and start again without {flag}.");
+			}
+			if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variable))) {
+				return (null, $"{variable} passes its value on to every agent and shell. Put it in {credentials.PathFor(id)} and start again without {variable}.");
+			}
+		}
+
 		var (headlessPath, headlessError) = ResolveHeadlessPath(
 			Arg(args, "--headless") ?? Environment.GetEnvironmentVariable("WEAVIE_HEADLESS_PATH"),
 			AppContext.BaseDirectory);
@@ -99,9 +122,6 @@ public sealed partial record RunnerOptions {
 			return (null, "--port 0 (OS-assigned) needs a TLS-less runner — the TLS fronts map a fixed port.");
 		}
 
-		string? token = Arg(args, "--token") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_TOKEN");
-		string runnerToken = string.IsNullOrEmpty(token) ? NewToken() : token;
-
 		var (updateChannel, updateError) = ResolveUpdateChannel(args);
 		if (updateError is not null) {
 			return (null, updateError);
@@ -110,8 +130,18 @@ public sealed partial record RunnerOptions {
 		if (manualRestart && updateChannel == UpdateChannel.Off) {
 			return (null, "--manual-restart needs --auto-update: it holds a downloaded update until you restart.");
 		}
-		string? gitHubToken = Arg(args, "--github-token") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_GITHUB_TOKEN");
-		gitHubToken = string.IsNullOrEmpty(gitHubToken) ? null : gitHubToken;
+
+		CredentialSecret? runnerToken, gitHubToken;
+		try {
+			gitHubToken = credentials.Read(GitHubCredential);
+			runnerToken = credentials.Read(RunnerCredential);
+			if (runnerToken is null) {
+				runnerToken = new CredentialSecret(NewToken());
+				credentials.Save(RunnerCredential, runnerToken);
+			}
+		} catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) {
+			return (null, ex.Message);
+		}
 
 		return (new RunnerOptions {
 			HeadlessPath = headlessPath,
@@ -120,18 +150,18 @@ public sealed partial record RunnerOptions {
 			Tls = tls,
 			PublicHost = publicHost,
 			HttpsPort = httpsPort ?? 443,
-			RunnerToken = runnerToken,
+			RunnerToken = runnerToken.Reveal(),
 			UpdateChannel = updateChannel,
 			ManualRestart = manualRestart,
-			GitHubToken = gitHubToken,
+			GitHubToken = gitHubToken?.Reveal(),
 		}, null);
 	}
 
 	// Every flag Resolve reads. An arg outside this set is a typo we warn about (not reject) — the runner
 	// still starts, but the operator sees that e.g. --autoupdate never enabled --auto-update.
 	private static readonly HashSet<string> KnownFlags = new(StringComparer.Ordinal) {
-		"--headless", "--tls", "--bind", "--port", "--public-host", "--https-port", "--token", "--auto-update",
-		"--manual-restart", "--github-token",
+		"--headless", "--tls", "--bind", "--port", "--public-host", "--https-port", "--auto-update",
+		"--manual-restart",
 	};
 
 	/// <summary>The <c>--</c>-prefixed args <see cref="Resolve"/> doesn't recognize, in argv order (for a startup warning).</summary>
@@ -141,7 +171,7 @@ public sealed partial record RunnerOptions {
 	}
 
 	/// <summary>A URL-safe random token (128 bits of entropy, lowercase hex).</summary>
-	public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+	private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
 	private static (TlsMode Mode, string? Error) ResolveTls(string[] args) {
 		string? value = Arg(args, "--tls") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_TLS");

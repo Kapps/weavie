@@ -42,9 +42,12 @@ public static class SecureFile {
 	/// <summary>Writes UTF-8 <paramref name="text"/> to <paramref name="path"/> owner-only on POSIX.</summary>
 	public static void WriteAllText(string path, string text) => WriteAllBytes(path, Encoding.UTF8.GetBytes(text));
 
-	/// <summary>Restricts an existing file to the owner on POSIX (no-op on Windows or a missing file).</summary>
+	/// <summary>
+	/// Restricts an existing file to the owner on POSIX (no-op on Windows or a missing file). One no other account can
+	/// use is left alone, so it may be on a read-only mount.
+	/// </summary>
 	public static void Restrict(string path) {
-		if (!OperatingSystem.IsWindows() && File.Exists(path)) {
+		if (!OperatingSystem.IsWindows() && File.Exists(path) && (File.GetUnixFileMode(path) & ~OwnerDir) != 0) {
 			File.SetUnixFileMode(path, OwnerFile);
 		}
 	}

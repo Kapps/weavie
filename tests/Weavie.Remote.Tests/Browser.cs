@@ -11,9 +11,9 @@ internal sealed class Browser(string runner) : IDisposable {
 		Timeout = TimeSpan.FromSeconds(20),
 	};
 
-	/// <summary>Enters the runner's token, which this browser then remembers for a year.</summary>
-	public async Task SignInAsync() {
-		using var response = await Http.PostAsync("/", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = Tokens.Correct }));
+	/// <summary>Enters the runner's <paramref name="token"/>, which this browser then remembers for a year.</summary>
+	public async Task SignInAsync(string token) {
+		using var response = await Http.PostAsync("/", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }));
 		Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 		string cookie = Assert.Single(response.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
 		Assert.StartsWith("weavie-runner-", cookie, StringComparison.Ordinal);

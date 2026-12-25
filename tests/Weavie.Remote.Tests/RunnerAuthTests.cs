@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Weavie.Core.Credentials;
 using Xunit;
 
 namespace Weavie.Remote.Tests;
@@ -11,16 +12,19 @@ public sealed class RunnerFixture : IAsyncLifetime {
 
 	public HostHandle Host { get; private set; } = null!;
 
-	public async Task InitializeAsync() => Host = await StartRunnerAsync(_root.Path, Hosts.FreePort());
+	public async Task InitializeAsync() => Host = await StartRunnerAsync(_root.Path, Hosts.FreePort(), Tokens.Correct);
 
-	/// <summary>Starts a runner that keeps its state in <paramref name="root"/>.</summary>
-	internal static Task<HostHandle> StartRunnerAsync(string root, int port) => HostHandle.StartAsync(
-		Hosts.RunnerDll,
-		["--token", Tokens.Correct, "--port", port.ToString(), "--bind", "127.0.0.1", "--headless", Hosts.HeadlessDll],
-		port,
-		readyMarker: "[weavie-runner] address: http://",
-		timeout: TimeSpan.FromSeconds(60),
-		runnerRoot: root);
+	/// <summary>Starts a runner that keeps its state, <paramref name="token"/> included, in <paramref name="root"/>.</summary>
+	internal static Task<HostHandle> StartRunnerAsync(string root, int port, string token) {
+		new FileCredentialStore(Path.Combine(root, "credentials")).Save("runner", new CredentialSecret(token));
+		return HostHandle.StartAsync(
+			Hosts.RunnerDll,
+			["--port", port.ToString(), "--bind", "127.0.0.1", "--headless", Hosts.HeadlessDll],
+			port,
+			readyMarker: "[weavie-runner] address: http://",
+			timeout: TimeSpan.FromSeconds(60),
+			runnerRoot: root);
+	}
 
 	public async Task DisposeAsync() {
 		await Host.DisposeAsync();
@@ -81,7 +85,9 @@ public sealed class RunnerAuthTests(RunnerFixture fixture) : IClassFixture<Runne
 	public async Task Landing_page_shows_the_connect_form() {
 		using var response = await Http.GetAsync($"{fixture.Host.BaseUrl}/");
 		Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-		Assert.Contains("Runner token", await response.Content.ReadAsStringAsync());
+		string page = await response.Content.ReadAsStringAsync();
+		Assert.Contains("Runner token", page, StringComparison.Ordinal);
+		Assert.Contains("~/.weavie/credentials/runner.key", page, StringComparison.Ordinal);
 		Assert.False(response.Headers.TryGetValues("Set-Cookie", out _));
 	}
 
@@ -130,7 +136,7 @@ public sealed class RunnerAuthTests(RunnerFixture fixture) : IClassFixture<Runne
 	[Fact]
 	public async Task Signing_in_once_opens_the_home_screen_when_nothing_was_opened() {
 		using var browser = new Browser(fixture.Host.BaseUrl);
-		await browser.SignInAsync();
+		await browser.SignInAsync(Tokens.Correct);
 
 		var home = await browser.OpenAsync("/");
 

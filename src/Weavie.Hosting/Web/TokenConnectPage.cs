@@ -61,7 +61,7 @@ public static class TokenConnectPage {
 			    main { width: min(100%, 390px); padding: 28px; border: 1px solid #252a32; border-radius: 14px;
 			      background: #101319; box-shadow: 0 18px 60px rgb(0 0 0 / 55%); }
 			    header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
-			    h1 { margin: 0; font-size: 20px; } p { color: #8b949e; line-height: 1.45; }
+			    h1 { margin: 0; font-size: 20px; } p { color: #8b949e; line-height: 1.45; overflow-wrap: anywhere; }
 			    label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; }
 			    input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid #30363d;
 			      border-radius: 9px; background: #000; color: #cdd5dc; font: 16px ui-monospace, monospace; }

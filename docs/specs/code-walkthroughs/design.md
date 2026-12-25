@@ -573,8 +573,9 @@ and the setting applies from the next prompt.
   today's `sendAgentSelection`; nothing changes for them.
 - The walkthrough's target runs `weavie.agent.askAside` with the comment as the question, the selection, and
   `Anchor: { blockId, place }`. Add to context still attaches the selection to the main composer.
-- **Prose**: the page offers the actions once a selection completes, on pointer-up or on key-up with Shift. The
-  place is the nearest ancestor's `data-place` (`problem`, `gist`, `<stop>/lead`, …).
+- **Prose**: the page offers the actions once a gesture completes a selection (`watchDomSelectionGestures`), wherever
+  the pointer is released. The place is the `data-place` (`problem`, `gist`, `<stop>/lead`, …) around the last
+  selected text.
 - **Code**: each block's editor reports a selection once its gesture completes (`watchSelectionGestures`), with
   `selectionExcerpt(model, selection)`. The place is `<stop>/code/<index>/<line>`, the selection's last line with
   text mapped back to the block's recorded copy, and that line's selected text is the quote.

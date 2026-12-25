@@ -9,6 +9,7 @@ import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { frames } from "../harness/render-budget";
+import { drag, wordsBox } from "../harness/text-selection";
 import { workflowTool, writeWorkflow } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
@@ -341,15 +342,18 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   await page.keyboard.press("Escape");
 
   await expect(page.locator(".agent-working")).toHaveCount(0);
-  const detail = await card.locator(".agent-finding-detail p").evaluate((paragraph) => {
-    const words = document.createRange();
-    words.selectNodeContents(paragraph);
-    return words.getBoundingClientRect().toJSON();
-  });
-  await page.mouse.move(detail.x + 1, detail.y + detail.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(detail.x + detail.width - 1, detail.y + detail.height / 2, { steps: 8 });
-  await page.mouse.up();
+  const detail = await wordsBox(card.locator(".agent-finding-detail p"));
+  const middle = detail.y + detail.height / 2;
+  // The last line of the card, picked whole: its selection ends in the entry after the card.
+  const toolbar = page.getByRole("toolbar", { name: "Selection actions" });
+  await page.mouse.click(detail.x + 20, middle, { clickCount: 3 });
+  await expect(toolbar).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(toolbar).toHaveCount(0);
+  await page.mouse.click(detail.x + 20, middle);
+  // From beside the card to the pane after it.
+  const edges = (await card.boundingBox())!;
+  await drag(page, [edges.x - 4, middle], [edges.x + edges.width + 100, middle]);
   await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
   await expect(chips).toContainText("ReadOperationAsync has one caller.");
   await submitAcpDraft(surface, "why only one");

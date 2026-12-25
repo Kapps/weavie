@@ -6,6 +6,7 @@ import { clickIntoEditor, openFile } from "../harness/actions";
 import { offCentre } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { drag, wordsBox } from "../harness/text-selection";
 
 test("reply selections require an action and retain independent comments and excerpts", async ({
   page,
@@ -73,6 +74,53 @@ test("reply selections require an action and retain independent comments and exc
     "echo: delta echo foxtrot\n\nComment:\nExplain the second phrase",
   );
   await expect(answer).not.toContainText("discard this note");
+});
+
+test("a whole line, or a drag past the ends of its text, offers the reply's selection actions", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "attach-whole-line");
+  await openFile(page, "notes.txt");
+  await submitAcpDraft(surface, "alpha bravo charlie");
+  await submitAcpDraft(surface, "delta echo foxtrot");
+  const reply = surface.locator(".agent-markdown", { hasText: "echo: delta echo foxtrot" });
+  await expect(reply).toBeVisible();
+  // Completed replies replace their paragraphs once, so measure after the turn settles.
+  await expect(page.locator(".agent-working")).toHaveCount(0);
+  const toolbar = page.getByRole("toolbar", { name: "Selection actions" });
+  const selected = () => page.evaluate(() => getSelection()!.toString().trim());
+  const words = await wordsBox(reply.locator("p"));
+  const box = (await reply.boundingBox())!;
+  const pane = (await surface.boundingBox())!;
+  const middle = words.y + words.height / 2;
+  const line = "echo: delta echo foxtrot";
+  const wholeLine = () =>
+    drag(page, [box.x - 5, middle], [words.right + 20, box.y + box.height + 6]);
+  const offered = async (highlight: () => Promise<void>, text: string) => {
+    await page.evaluate(() => getSelection()!.removeAllRanges());
+    await highlight();
+    await expect(toolbar).toBeVisible();
+    expect(await selected()).toBe(text);
+    await page.keyboard.press("Escape");
+    await expect(toolbar).toHaveCount(0);
+  };
+
+  await offered(() => page.mouse.click(words.x + 20, middle, { clickCount: 3 }), line);
+  await offered(wholeLine, line);
+  // Released over the editor: the highlight stays on the line instead of running into the other pane.
+  await offered(() => drag(page, [words.x, middle], [pane.x + pane.width + 200, middle]), line);
+  await offered(() => drag(page, [words.right, middle], [box.x - 5, middle]), line);
+  await offered(() => drag(page, [words.right, middle], [words.x, box.y - 3]), line);
+
+  // A click that drops the highlight leaves nothing to act on.
+  await page.mouse.click(words.x + 20, middle);
+  expect(await selected()).toBe("");
+  await expect(toolbar).toHaveCount(0);
+
+  // A highlight that takes in another entry's text belongs to neither.
+  await drag(page, [words.right, middle], [words.x, box.y - 60]);
+  expect(await selected()).toContain("delta echo foxtrot\n");
+  await expect(toolbar).toHaveCount(0);
 });
 
 test("the palette retains a reply selection until the user moves elsewhere", async ({ page }) => {
@@ -260,8 +308,6 @@ async function highlight(page: Page, reply: Locator): Promise<void> {
   await expect(page.locator(".agent-working")).toHaveCount(0);
   await reply.scrollIntoViewIfNeeded();
   const box = (await reply.locator("p").first().boundingBox())!;
-  await page.mouse.move(box.x + 1, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 });
-  await page.mouse.up();
+  const middle = box.y + box.height / 2;
+  await drag(page, [box.x + 1, middle], [box.x + box.width - 1, middle]);
 }

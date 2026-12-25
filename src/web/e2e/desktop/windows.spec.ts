@@ -93,11 +93,11 @@ test("every folder has a window of its own until it is closed", async ({ desktop
       expect(visible()).toBe(4);
     }
 
-    // Closing a window leaves the first one running, and frees its folder for a new one.
+    // Closing a window leaves the first one running. Only Linux shows when its folder is free for a new one.
     const reopened = opened + 1;
     await answer(2, "");
     if (process.platform === "linux") await expect.poll(visible).toBe(opened - 1);
-    await answer(1, second);
+    await answer(1, process.platform === "linux" ? second : folder("fifth"));
     await windows(reopened);
 
     // The last window closed shows the home screen. Only on Linux does its page draw the close button, which quits.

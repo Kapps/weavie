@@ -25,8 +25,12 @@ public sealed partial class AcpJsonRpcConnection {
 		get { lock (_endpointGate) return _endpoints.Count; }
 	}
 
-	private bool HasEndpoints(long generation) {
-		lock (_endpointGate) return _endpoints.Any(entry => entry.Generation == generation && entry.Endpoint.Opened);
+	// A closed session's late traffic is dropped by its id, even before the conversation replacing it starts opening.
+	private bool RoutesBySession(long generation) {
+		lock (_endpointGate) {
+			return _closed.Any(session => session.Generation == generation)
+				|| _endpoints.Any(entry => entry.Generation == generation && entry.Endpoint.Opened);
+		}
 	}
 
 	private void RetireEndpoints() {
@@ -145,8 +149,8 @@ public sealed partial class AcpJsonRpcConnection {
 		}
 	}
 
-	private void DispatchNotification(long generation, JsonElement notification) {
-		if (!HasEndpoints(generation)) {
+	internal void DispatchNotification(long generation, JsonElement notification) {
+		if (!RoutesBySession(generation)) {
 			NotificationReceived?.Invoke(generation, notification);
 			return;
 		}
@@ -170,7 +174,7 @@ public sealed partial class AcpJsonRpcConnection {
 	}
 
 	private void DispatchRequest(AcpClientRequest request) {
-		if (!HasEndpoints(request.Generation)) {
+		if (!RoutesBySession(request.Generation)) {
 			RequestReceived?.Invoke(request);
 			return;
 		}

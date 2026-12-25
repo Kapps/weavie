@@ -56,6 +56,23 @@ public sealed class AcpSessionEndpointTests {
 		Assert.Equal("orphan", live.OpenChild("orphan", _ => { }, _ => { }, _ => { }).SessionId);
 	}
 
+	[Fact]
+	public async Task AClosedSessionsLateUpdateNeverReachesASuccessorThatHasYetToOpen() {
+		await using var connection = Connection();
+		var unrouted = new List<string>();
+		connection.NotificationReceived += (_, value) => unrouted.Add(value.GetRawText());
+		var closed = connection.OpenEndpoint(1, _ => { }, _ => { }, _ => { });
+		closed.Open();
+		closed.Bind("closed");
+		var successor = connection.OpenEndpoint(1, _ => { }, _ => { }, _ => { });
+		await closed.CloseAsync();
+
+		connection.DispatchNotification(1, Update("closed", "agent_message_chunk"));
+
+		Assert.False(successor.Opened);
+		Assert.Empty(unrouted);
+	}
+
 	private static AcpJsonRpcConnection Connection() => new(new AcpAgentDefinition {
 		Id = "guard",
 		Name = "Guard",

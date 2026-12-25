@@ -112,6 +112,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		string group = Conversation(await StartedAsync(fixture, "group 1"))!;
 		await fixture.ReplyAsync(group, "echo: first on auth");
 		await fixture.MessageAsync(message => Type(message) == "turn-completed" && Conversation(message) == group);
+		await fixture.MainTurnEndedAsync("3");
 
 		await fixture.Session.Agent.Rewind!.RewindBeforeAsync("1");
 		await Eventually(() => workflow.Current!.Phase == WorkflowPhase.Paused);

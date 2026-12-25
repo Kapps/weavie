@@ -138,8 +138,17 @@ jobs:
         run: python3 temp/workflow/.github/scripts/dotnet-solution.py build -c Debug
 
       # One assembly at a time: the file-watcher tests' deadlines assume no other suite shares the runner's CPU.
+      # A crashed test process leaves the tests it was running and a dump: the log keeps only its first 4 KB of stderr.
       - name: Test .NET projects
-        run: python3 temp/workflow/.github/scripts/dotnet-solution.py test -c Debug --no-build -m:1
+        run: >-
+          python3 temp/workflow/.github/scripts/dotnet-solution.py test -c Debug --no-build -m:1
+          --blame-crash --blame-crash-dump-type mini --results-directory temp/test-crash
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: dotnet-test-crash
+          path: temp/test-crash
+          if-no-files-found: ignore
 
   native_build:
     needs: platforms

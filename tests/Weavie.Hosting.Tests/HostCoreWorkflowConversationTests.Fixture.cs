@@ -103,6 +103,10 @@ public sealed partial class HostCoreWorkflowConversationTests {
 			return Messages.Last(matches);
 		}
 
+		/// <summary>Waits until the session's own conversation has finished its <paramref name="turn"/>, as a rewind requires.</summary>
+		public Task<JsonElement> MainTurnEndedAsync(string turn) => MessageAsync(message =>
+			Type(message) == "turn-completed" && Conversation(message) is null && message.GetProperty("turnId").GetString() == turn);
+
 		public async Task ClosedAsync(string id) => await MessageAsync(message =>
 			Type(message) == "side-conversation-closed" && Conversation(message) == id);
 

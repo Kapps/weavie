@@ -60,7 +60,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		if (laterTurn) {
 			fixture.Session.SendAgentPrompt("main second turn");
 			await fixture.ReplyAsync(null, "echo: main second turn");
-			await fixture.MessageAsync(message => Type(message) == "turn-completed" && Conversation(message) is null && message.GetProperty("turnId").GetString() == "2");
+			await fixture.MainTurnEndedAsync("2");
 		}
 		await fixture.Session.Agent.Rewind!.RewindBeforeAsync(laterTurn ? "2" : "1");
 		await Eventually(() => fixture.Session.Workflow.Current!.Phase == WorkflowPhase.Paused);

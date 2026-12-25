@@ -16,8 +16,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		await using var fixture = await ConversationFixture.StartAsync(Review.Replace("CONTEXT", "continue", StringComparison.Ordinal));
 		fixture.Session.Workflow.Start("conversation", Json("{}"));
 		await fixture.ReplyAsync(null, "echo: review the change");
-		await fixture.MessageAsync(message => Type(message) == "turn-completed" && Conversation(message) is null
-			&& message.GetProperty("turnId").GetString() == "2");
+		await fixture.MainTurnEndedAsync("2");
 		await Eventually(() => RailRows(fixture) == 2);
 
 		await fixture.Session.Agent.Rewind!.RewindBeforeAsync("2");

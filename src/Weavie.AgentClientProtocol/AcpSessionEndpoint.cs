@@ -13,7 +13,7 @@ internal sealed class AcpSessionEndpoint(
 	private volatile bool _opened;
 	internal string? SessionId { get; private set; }
 	internal bool Retired => _retired;
-	// Until its conversation starts opening, the connection routes the generation's unscoped traffic as before any endpoint.
+	// The connection routes a process's traffic by session once one of its conversations starts opening.
 	internal bool Opened => _opened;
 	internal void Open() => _opened = true;
 	internal void Retire() {

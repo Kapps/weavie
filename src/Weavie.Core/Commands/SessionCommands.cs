@@ -539,7 +539,7 @@ public static class SessionCommands {
 				+ "to it, so it becomes a New Session location. Pass 'name', 'url' and 'token' together to add it directly: "
 				+ "the runner is contacted first and nothing is saved when it can't be reached or rejects the token. A "
 				+ "same-named agent is replaced. With no arguments it opens the form for the user to fill in, which keeps the "
-				+ "token out of this conversation. The runner prints its URL and token at startup.",
+				+ "token out of this conversation. The runner prints its URL and the file that holds its token at startup.",
 			Aliases = ["add remote agent", "add remote backend", "connect remote", "connect runner", "add runner", "register remote agent", "new remote"],
 			ArgsSchemaJson = "{\"name\":{\"type\":\"string\",\"description\":\"Display name for the agent, e.g. devbox\"},"
 				+ "\"url\":{\"type\":\"string\",\"description\":\"Runner control-plane base URL, e.g. http://host:8800\"},"

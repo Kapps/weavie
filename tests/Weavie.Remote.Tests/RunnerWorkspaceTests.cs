@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Weavie.Core.Remote;
 using Weavie.Hosting.Machines;
@@ -96,6 +97,21 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 
 		Assert.NotEqual(HttpStatusCode.NotFound, known.StatusCode);
 		Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+	}
+
+	// Every account on a Linux or macOS machine can read every process's arguments. Windows shows them to their own only.
+	[Fact]
+	public async Task No_process_has_a_token_in_its_arguments() {
+		if (OperatingSystem.IsWindows()) return;
+		var game = await Runner.OpenAsync(Repo("game", null), CancellationToken.None);
+
+		using var ps = Process.Start(new ProcessStartInfo("ps", ["-A", "-ww", "-o", "args="]) { RedirectStandardOutput = true })!;
+		string[] processes = (await ps.StandardOutput.ReadToEndAsync()).Split('\n');
+
+		Assert.Contains(processes, line => line.Contains($"--port {_port}", StringComparison.Ordinal));
+		Assert.Contains(processes, line => line.Contains($"--workspace {game.Folder}", StringComparison.Ordinal));
+		Assert.DoesNotContain(processes, line => line.Contains(Tokens.Correct, StringComparison.Ordinal));
+		Assert.DoesNotContain(processes, line => line.Contains(game.Token, StringComparison.Ordinal));
 	}
 
 	private Task<HostHandle> StartAsync() => RunnerFixture.StartRunnerAsync(_machine.Combine(".weavie"), _port);

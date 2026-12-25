@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Weavie.Core.Credentials;
 using Xunit;
 
 namespace Weavie.Remote.Tests;
@@ -14,13 +15,16 @@ public sealed class RunnerFixture : IAsyncLifetime {
 	public async Task InitializeAsync() => Host = await StartRunnerAsync(_root.Path, Hosts.FreePort());
 
 	/// <summary>Starts a runner that keeps its state in <paramref name="root"/>.</summary>
-	internal static Task<HostHandle> StartRunnerAsync(string root, int port) => HostHandle.StartAsync(
-		Hosts.RunnerDll,
-		["--token", Tokens.Correct, "--port", port.ToString(), "--bind", "127.0.0.1", "--headless", Hosts.HeadlessDll],
-		port,
-		readyMarker: "[weavie-runner] address: http://",
-		timeout: TimeSpan.FromSeconds(60),
-		runnerRoot: root);
+	internal static Task<HostHandle> StartRunnerAsync(string root, int port) {
+		new FileCredentialStore(Path.Combine(root, "credentials")).Save("runner", new CredentialSecret(Tokens.Correct));
+		return HostHandle.StartAsync(
+			Hosts.RunnerDll,
+			["--port", port.ToString(), "--bind", "127.0.0.1", "--headless", Hosts.HeadlessDll],
+			port,
+			readyMarker: "[weavie-runner] address: http://",
+			timeout: TimeSpan.FromSeconds(60),
+			runnerRoot: root);
+	}
 
 	public async Task DisposeAsync() {
 		await Host.DisposeAsync();

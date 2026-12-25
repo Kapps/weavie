@@ -12,7 +12,7 @@ public sealed class HeadlessDrainTests {
 		int port = Hosts.FreePort();
 		await using var host = await HostHandle.StartAsync(
 			Hosts.HeadlessDll,
-			["--remote", "--bind", "127.0.0.1", "--port", port.ToString(), "--token", Tokens.Correct,
+			["--remote", "--bind", "127.0.0.1", "--port", port.ToString(),
 				"--workspace", workspace.Path, "--spawn-contract", WorkspaceControlProtocol.SpawnContract.ToString()],
 			port,
 			readyMarker: "open  http://",

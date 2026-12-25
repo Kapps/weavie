@@ -106,18 +106,16 @@ export function ReviewFileBody(props: {
     [],
     { equals: (a, b) => a.length === b.length && a.every((line, index) => line === b[index]) },
   );
-  // A remounted editor applies the context itself; only a change to the same file's context while mounted needs a
-  // refresh. While the review reorders, a row can briefly read another file, which is no change to this one.
+  // A remounted editor applies the context itself; only a change to it while mounted needs a refresh.
   createEffect(
     on(
-      () => [props.file(), props.file().context(), props.file().tests(), pointed()] as const,
-      ([file, context, tests, lines], previous) => {
+      () => [props.file().context(), props.file().tests(), pointed()] as const,
+      ([context, tests, lines], previous) => {
         if (
           previous !== undefined &&
-          previous[0] === file &&
-          (previous[1] !== context ||
-            openTests(previous[2]) !== openTests(tests) ||
-            previous[3] !== lines)
+          (previous[0] !== context ||
+            openTests(previous[1]) !== openTests(tests) ||
+            previous[2] !== lines)
         )
           untrack(mounted)?.refreshContext();
       },

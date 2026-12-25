@@ -82,19 +82,10 @@ const section = (page: Page, name: string): Locator =>
     has: page.locator(".unified-review-file-leaf", { hasText: name }),
   });
 
-/** Files whose changes are taller than the window, reviewed in `plan`'s chapters in one of the chapter orders. */
-const openLongReview = (
+/** Opens a review of files of `lines` lines whose first `changed` are changed, with `plan` ready to be asked for. */
+async function stageChapters(
   page: Page,
   workspace: string,
-  order: string,
-  plan: typeof PLAN,
-): Promise<void> => openChapters(page, workspace, order, plan, 60, 60);
-
-/** Files of `lines` lines whose first `changed` are changed, reviewed in `plan`'s chapters. */
-async function openChapters(
-  page: Page,
-  workspace: string,
-  order: string,
   plan: typeof PLAN,
   lines: number,
   changed: number,
@@ -112,9 +103,23 @@ async function openChapters(
   await writeFile(join(workspace, "inference-answer.json"), JSON.stringify(plan));
   await runCommand(page, "Diff Against HEAD");
   await runCommand(page, "Show Session Overview");
+}
+
+async function showOrder(page: Page, order: string): Promise<void> {
   const button = page.locator(".review-order-switch").getByRole("button", { name: order });
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+
+/** Files whose changes are taller than the window, reviewed in `plan`'s chapters in one of the chapter orders. */
+async function openLongReview(
+  page: Page,
+  workspace: string,
+  order: string,
+  plan: typeof PLAN,
+): Promise<void> {
+  await stageChapters(page, workspace, plan, 60, 60);
+  await showOrder(page, order);
 }
 
 test("the order switch makes chapters on demand, shows them, and Keep Chapter moves on", async ({
@@ -484,9 +489,9 @@ for (const order of ["Show Chapters", "Show One Chapter"]) {
       .getByTitle(/^Keep File/)
       .click();
     await expect(name).toHaveText("alpha.ts");
-    await section(page, "alpha.ts")
-      .getByTitle(/^Keep File/)
-      .click();
+    // Its editor has the keyboard, so the change commands reach it.
+    await expect(section(page, "alpha.ts").locator(".monaco-editor.focused")).toBeVisible();
+    await runCommand(page, "Keep Change");
     await wentBack();
 
     // Keep Chapter goes back too, from beta, which is already reviewed.
@@ -501,12 +506,36 @@ for (const order of ["Show Chapters", "Show One Chapter"]) {
   });
 }
 
+test("a file that moves as the review reorders still takes the review's commands", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(60_000);
+  await stageChapters(page, weavie.workspace, PLAN, 60, 60);
+  // A key at once: gamma mounts moments later, and this has to put it first, and alpha last, before it does.
+  await expect(section(page, "alpha.ts").locator(".view-line").first()).toBeAttached();
+  await page
+    .locator(".review-order-switch")
+    .getByRole("button", { name: "Show Chapters" })
+    .press("Enter");
+  const name = page.locator(".unified-review-controls .weavie-inline-stack-name");
+  const chapter = page.locator(".unified-review-tree-row.chapter").nth(1);
+  await chapter.click();
+  await expect(name).toHaveText("beta.ts");
+  await expect(section(page, "beta.ts").locator(".monaco-editor.focused")).toBeVisible();
+  await page.getByTitle(/^Next file/).click();
+  await expect(name).toHaveText("alpha.ts");
+  await runCommand(page, "Keep Change");
+  await expect(chapter).toContainText("1/2");
+});
+
 test("a short chapter, and a file in one, open as high as the review can scroll and stay there", async ({
   page,
   weavie,
 }) => {
   test.setTimeout(60_000);
-  await openChapters(page, weavie.workspace, "Show One Chapter", PLAN, 12, 1);
+  await stageChapters(page, weavie.workspace, PLAN, 12, 1);
+  await showOrder(page, "Show One Chapter");
   const reading = page.locator(".review-chapter-bar-title");
   const scrolled = (): Promise<{ at: number; end: number }> =>
     page

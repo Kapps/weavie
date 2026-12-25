@@ -165,6 +165,10 @@ export function UnifiedReview(props: {
     const path = files()[index]?.summary().path;
     return path === undefined ? index : `${sessionKey()}\0${path}`;
   };
+  const filesByKey = createMemo(() => {
+    const shown = files();
+    return untrack(() => new Map(shown.map((file, index) => [String(itemKey(index)), file])));
+  });
   const mountWindow = createMountWindow({
     keyAt: (index) => untrack(() => itemKey(index)),
     rendered: () => untrack(() => rows().length > 0),
@@ -612,11 +616,8 @@ export function UnifiedReview(props: {
           <For each={rowKeys()}>
             {(key) => {
               const row = () => rows().find((candidate) => String(candidate.key) === key);
-              // By its key, not its index: while a reorder settles, the index can briefly name another file.
-              const file = () => {
-                const index = row()?.index;
-                return index === undefined ? undefined : files()[index];
-              };
+              // By its key: while a reorder settles, the row's index can briefly name another file.
+              const file = () => filesByKey().get(key);
               onCleanup(() => virtualizer.measureElement(null));
               return (
                 <Show when={row()}>

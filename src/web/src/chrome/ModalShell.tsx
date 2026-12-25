@@ -52,8 +52,11 @@ export function ModalShell(
     }
   };
   onMount(() => {
-    claim = (props.stacked === true ? stackModal : requestModal)(() => setActive(true));
-    window.addEventListener("keydown", onKeyDown, { capture: true });
+    claim = (props.stacked === true ? stackModal : requestModal)(() => {
+      setActive(true);
+      // Added only now, so the key that closed the modal before this one doesn't reach it.
+      window.addEventListener("keydown", onKeyDown, { capture: true });
+    });
   });
   onCleanup(() => {
     window.removeEventListener("keydown", onKeyDown, { capture: true });

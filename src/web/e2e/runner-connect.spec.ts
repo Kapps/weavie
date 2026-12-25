@@ -42,6 +42,7 @@ test.describe("runner browser entry", () => {
       expect(new URL(workspaceUrl).search).toBe("");
       expect(new URL(workspaceUrl).hash).toBe("");
 
+      await expect(page.locator("#splash")).toHaveCount(0, { timeout: 30_000 });
       await runCommand(page, "Open Folder…");
       await expect(dialog.getByRole("textbox")).toHaveValue(dirname(runner.workspace));
       await page.keyboard.press("Escape");

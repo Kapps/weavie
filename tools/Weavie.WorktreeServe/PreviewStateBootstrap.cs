@@ -68,7 +68,7 @@ internal static class PreviewStateBootstrap {
 			Repos = productionSessions.Repos,
 			HomeClosed = productionSessions.HomeClosed,
 		});
-		var rail = new RailStateStore(new LocalFileSystem(), Under(destination, WeaviePaths.RailStateFile));
+		var rail = new WorkspaceRailStore(new LocalFileSystem(), Under(destination, WeaviePaths.WorkspaceRailStateFile(workspaceId)));
 		rail.SetLastLocation("local");
 		rail.SetSelected("local", selected[0].Id.Value);
 		return new PreviewStateBootstrapResult(selected[0].Id, provider, projected.Count);

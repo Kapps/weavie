@@ -236,7 +236,7 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
   // Journeys find sessions by their rail chips, so the host starts with the session panel unpinned.
   await writeFile(
     join(weavieRoot, "rail-state.json"),
-    JSON.stringify({ version: 2, panelPinned: false }),
+    JSON.stringify({ version: 3, panelPinned: false }),
   );
   await writeFile(
     join(weavieRoot, "acp", "custom.json"),

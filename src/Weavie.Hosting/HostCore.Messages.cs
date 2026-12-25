@@ -91,7 +91,7 @@ public sealed partial class HostCore {
 
 		var rail = _messages.Host.Feature("rail");
 		rail.Handle("setLastLocation", MessageActivity.ActionFailed("Saving the rail location"), WireJson.Default.RailLocation, (message, _) => {
-			_railState.SetLastLocation(message.Location);
+			_workspaceRail.SetLastLocation(message.Location);
 			return Task.CompletedTask;
 		});
 		rail.Handle("setParkedCollapsed", MessageActivity.ActionFailed("Folding parked sessions"), WireJson.Default.RailParkedCollapsed, (message, _) => {
@@ -115,7 +115,7 @@ public sealed partial class HostCore {
 			return Task.CompletedTask;
 		});
 		rail.Handle("setSelected", MessageActivity.ActionFailed("Saving the rail selection"), WireJson.Default.RailSelectionMessage, (message, _) => {
-			_railState.SetSelected(message.BackendId, message.Slot);
+			_workspaceRail.SetSelected(message.BackendId, message.Slot);
 			return Task.CompletedTask;
 		});
 
@@ -482,8 +482,8 @@ public sealed partial class HostCore {
 		[.. _remoteAgents.Agents.Select(agent => new RemoteAgentSnapshot(agent.Name, agent.Url, agent.Token))];
 
 	private RailSnapshot BuildRailSnapshot() => new(
-		_railState.LastLocation,
-		_railState.Selected is { } selected ? new RailSelection(selected.BackendId, selected.Slot) : null,
+		_workspaceRail.LastLocation,
+		_workspaceRail.Selected is { } selected ? new RailSelection(selected.BackendId, selected.Slot) : null,
 		_railState.PanelPinned,
 		_railState.PanelWidth,
 		_railState.ParkedCollapsed,

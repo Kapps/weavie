@@ -71,8 +71,10 @@ public sealed partial class HostCore : IAsyncDisposable {
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
 	// connections, this owns persistence — see remote-agents.ts).
 	private readonly RemoteAgentStore _remoteAgents;
-	// App-global session-rail UI state (last-used backend, selection, panel layout); same push pattern.
+	// App-global session-panel layout; same push pattern.
 	private readonly RailStateStore _railState;
+	// Per-workspace selected session and last-used backend, so a workspace never opens on another's; same push pattern.
+	private readonly WorkspaceRailStore _workspaceRail;
 	// App-global find-in-files UI state (match options, include/exclude globs, recent terms); same push pattern.
 	private readonly SearchStateStore _searchState;
 	private readonly Weavie.Core.Review.ReviewOverviewStateStore _reviewOverviewState;
@@ -234,6 +236,8 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_layout = LayoutPanes.CreateStore(WeaviePaths.WorkspaceLayoutFile(Id));
 		_sessionStore = new SessionStore(new LocalFileSystem(), WeaviePaths.WorkspaceSessionsFile(Id));
 		_sessionStore.Log += Log;
+		_workspaceRail = new WorkspaceRailStore(new LocalFileSystem(), WeaviePaths.WorkspaceRailStateFile(Id));
+		_workspaceRail.Log += Log;
 		_commandUsage = new CommandUsageStore(new LocalFileSystem(), WeaviePaths.WorkspaceCommandUsageFile(Id));
 		// Workspace-level, and every repo's suggestions read it.
 		_decisionHistory = new WorkflowDecisionHistory(new LocalFileSystem(), WeaviePaths.WorkspaceDecisionHistoryFile(Id));
@@ -448,9 +452,10 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_onCredentialsChanged = PublishConnectedLinkHosts;
 		_credentials.Changed += _onCredentialsChanged;
 
-		// Session rail UI state (last-used backend, selection, panel layout): same re-push-on-change as remote agents.
+		// Session rail UI state (panel layout, and this workspace's selection and last-used backend): same re-push-on-change.
 		_onRailStateChanged = PushRailStateToWeb;
 		_railState.Changed += _onRailStateChanged;
+		_workspaceRail.Changed += _onRailStateChanged;
 
 		// Find-in-files UI state (options + globs + recent terms): same re-push-on-change.
 		_onSearchStateChanged = PushSearchStateToWeb;

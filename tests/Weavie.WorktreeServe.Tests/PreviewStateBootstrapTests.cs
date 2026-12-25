@@ -61,7 +61,7 @@ public sealed class PreviewStateBootstrapTests : IDisposable {
 		Assert.Equal(
 			"preview-worktree-registry",
 			File.ReadAllText(Under(preview, WeaviePaths.WorkspaceWorktreesFile(workspaceId))));
-		var rail = new RailStateStore(_fileSystem, Under(preview, WeaviePaths.RailStateFile));
+		var rail = new WorkspaceRailStore(_fileSystem, Under(preview, WeaviePaths.WorkspaceRailStateFile(workspaceId)));
 		Assert.Equal(("local", "current"), rail.Selected);
 	}
 

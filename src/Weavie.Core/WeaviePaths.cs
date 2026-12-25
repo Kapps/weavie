@@ -82,7 +82,7 @@ public static class WeaviePaths {
 	public static string RemoteAgentsFile { get; } = Path.Combine(Root, "remote-agents.json");
 
 	/// <summary>
-	/// The session rail's app-global UI state (last backend, selection, panel layout):
+	/// The session rail's app-global UI state (panel layout):
 	/// <c>~/.weavie/rail-state.json</c>. Runtime UI state, never settings.toml. See <see cref="Sessions.RailStateStore"/>.
 	/// </summary>
 	public static string RailStateFile { get; } = Path.Combine(Root, "rail-state.json");
@@ -150,6 +150,12 @@ public static class WeaviePaths {
 
 	/// <summary>A workspace's pane layout + window geometry: <c>~/.weavie/workspaces/&lt;id&gt;/layout.json</c>.</summary>
 	public static string WorkspaceLayoutFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "layout.json");
+
+	/// <summary>
+	/// Where a workspace was left (its selected session and last-used machine):
+	/// <c>~/.weavie/workspaces/&lt;id&gt;/rail-state.json</c>. See <see cref="Sessions.WorkspaceRailStore"/>.
+	/// </summary>
+	public static string WorkspaceRailStateFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "rail-state.json");
 
 	/// <summary>A workspace's learned command choices.</summary>
 	public static string WorkspaceCommandUsageFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "command-usage.json");

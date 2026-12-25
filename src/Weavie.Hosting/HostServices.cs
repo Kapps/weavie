@@ -84,8 +84,8 @@ public sealed record HostServices : IDisposable {
 	public required RemoteAgentStore RemoteAgents { get; init; }
 
 	/// <summary>
-	/// The session rail's UI state (<c>~/.weavie/rail-state.json</c>) — last-used backend, selected session, and
-	/// session-panel layout; app-global so every window shares it and re-pushes it to its page on change.
+	/// The session panel's layout (<c>~/.weavie/rail-state.json</c>) — app-global so every window shares it and
+	/// re-pushes it to its page on change.
 	/// </summary>
 	public required RailStateStore RailState { get; init; }
 

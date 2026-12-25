@@ -68,6 +68,9 @@ remote chip is the same operation. Selection:
 2. detaches the old view if it was on another host;
 3. attaches the new exact session view.
 
+The selected session and the machine last used for a new session belong to the workspace
+(`~/.weavie/workspaces/<id>/rail-state.json`), so a folder never opens on another folder's session or machine.
+
 Background sessions still receive terminal output, agent events, editor state, LSP, status, and attention.
 An agent completion on an unfocused remote session therefore updates its transcript and may play the local
 notification sound.

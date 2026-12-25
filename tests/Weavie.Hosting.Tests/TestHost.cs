@@ -644,6 +644,16 @@ internal sealed class TestHost : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(beforeRestart);
 		await Core.DisposeAsync().ConfigureAwait(false);
 		beforeRestart();
+		await StartCoreAsync(RepoRoot, configurePlatform).ConfigureAwait(false);
+	}
+
+	/// <summary>Opens <paramref name="folder"/> as the app does from Open Folder: another workspace over the same app-global stores.</summary>
+	public async Task OpenFolderAsync(string folder) {
+		await Core.DisposeAsync().ConfigureAwait(false);
+		await StartCoreAsync(folder, _ => { }).ConfigureAwait(false);
+	}
+
+	private async Task StartCoreAsync(string folder, Action<TestPlatform> configurePlatform) {
 		Bridge = new FakeHostBridge();
 		_requestSequence = 0;
 		_selectedSlot = string.Empty;
@@ -652,7 +662,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		Core = new HostCore(
 			Platform,
 			_services,
-			RepoRoot,
+			folder,
 			WorkspaceHttpServerOptions.Native(_temp.Combine("wwwroot")),
 			UnavailableWorkspaceWebSocketBridge.Instance,
 			Time);

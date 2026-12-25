@@ -17,7 +17,7 @@ namespace Weavie.Mac;
 /// window. Opening a second folder opens a second native window, so normal macOS window switching moves between them.
 /// </summary>
 [Register("AppDelegate")]
-public sealed partial class AppDelegate : NSApplicationDelegate {
+internal sealed partial class AppDelegate : NSApplicationDelegate {
 	private readonly List<WorkspaceWindow> _windows = [];
 	private readonly PosixPtyLauncher _ptyLauncher = new();
 	private HostServices? _services;

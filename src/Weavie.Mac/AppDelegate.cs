@@ -4,6 +4,7 @@ using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Desktop.Updates;
 using Weavie.Mac.Hosting;
 
@@ -21,6 +22,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	private readonly PosixPtyLauncher _ptyLauncher = new();
 	private HostServices? _services;
 	private RecentWorkspaces? _recents;
+	private WorkspaceOpener<WorkspaceWindow>? _opener;
 	private MacDialogs? _dialogs;
 	private MacNotificationService? _notifications;
 	private ApplicationHotkeys? _hotkeys;
@@ -60,6 +62,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }), runner: null);
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
+		_opener = new WorkspaceOpener<WorkspaceWindow>(this, _services.Machines, _recents);
 
 		Dispatcher = new GuardedUiDispatcher(new DelegateUiDispatcher(action => {
 			if (NSThread.IsMain) {

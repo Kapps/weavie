@@ -27,7 +27,7 @@ public static class RepoOrigin {
 		var (scheme, authority, path) = Split(origin.Trim());
 		string trimmed = path.TrimEnd('/');
 		if (trimmed.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) trimmed = trimmed[..^".git".Length];
-		return scheme.Length == 0 && authority.Length == 0 ? trimmed : $"{Host(authority)}/{trimmed.TrimStart('/')}";
+		return scheme.Length == 0 && authority.Length == 0 ? trimmed : $"{HostName(authority)}/{trimmed.TrimStart('/')}";
 	}
 
 	// git's three spellings: scheme://authority/path, user@host:path, and a plain local path.
@@ -45,6 +45,13 @@ public static class RepoOrigin {
 		return colon > 1 && (separator < 0 || colon < separator)
 			? (string.Empty, origin[..colon], origin[(colon + 1)..])
 			: (string.Empty, string.Empty, origin);
+	}
+
+	// One server answers https and ssh on different ports, so a port doesn't say which repo it is.
+	private static string HostName(string authority) {
+		string host = Host(authority);
+		int port = host.LastIndexOf(':');
+		return port > host.LastIndexOf(']') ? host[..port] : host;
 	}
 
 	private static string Host(string authority) => authority[(authority.LastIndexOf('@') + 1)..];

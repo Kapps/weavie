@@ -90,7 +90,7 @@ test.describe("turn complete, window unfocused", () => {
     preNavigate: recorders({ focused: false }),
   });
 
-  test("plays the pack sound + raises a silent notification naming the session + badges the title", async ({
+  test("plays the pack sound + raises a silent notification naming the session + badges the title @cross", async ({
     page,
     weavie,
   }) => {

@@ -61,8 +61,8 @@ var workspace = runner is not null && workspaceOverride.Length == 0
 if (runner is not null) {
 	// Workers share the machine's Weavie folder, so each reports only its own crashes.
 	services = services with {
-		LastCrashFile = Path.Combine(WeaviePaths.WorkspaceDir(workspace.Id), "last-crash.log"),
-		PreviousCrashFile = Path.Combine(WeaviePaths.WorkspaceDir(workspace.Id), "previous-crash.log"),
+		LastCrashFile = WeaviePaths.LastCrashFileIn(WeaviePaths.WorkspaceDir(workspace.Id)),
+		PreviousCrashFile = WeaviePaths.PreviousCrashFileIn(WeaviePaths.WorkspaceDir(workspace.Id)),
 	};
 }
 var http = listen is ListenMode.Remote remote

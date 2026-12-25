@@ -130,10 +130,16 @@ public static class WeaviePaths {
 	public static string Logs { get; } = Path.Combine(Root, "logs");
 
 	/// <summary>The live append target for unhandled-crash reports: <c>~/.weavie/logs/last-crash.log</c>.</summary>
-	public static string LastCrashFile { get; } = Path.Combine(Logs, "last-crash.log");
+	public static string LastCrashFile { get; } = LastCrashFileIn(Logs);
 
 	/// <summary>The prior run's crash report, rotated here once it's surfaced: <c>~/.weavie/logs/previous-crash.log</c>.</summary>
-	public static string PreviousCrashFile { get; } = Path.Combine(Logs, "previous-crash.log");
+	public static string PreviousCrashFile { get; } = PreviousCrashFileIn(Logs);
+
+	/// <summary><see cref="LastCrashFile"/>, for a process that keeps its own in <paramref name="folder"/>.</summary>
+	public static string LastCrashFileIn(string folder) => Path.Combine(folder, "last-crash.log");
+
+	/// <summary><see cref="PreviousCrashFile"/>, for a process that keeps its own in <paramref name="folder"/>.</summary>
+	public static string PreviousCrashFileIn(string folder) => Path.Combine(folder, "previous-crash.log");
 
 	/// <summary>A unique console log for this host process, preserved across subsequent launches.</summary>
 	public static string HostLogFile { get; } = Path.Combine(Logs,

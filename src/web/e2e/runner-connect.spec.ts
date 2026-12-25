@@ -1,4 +1,6 @@
+import { dirname } from "node:path";
 import { expect } from "@playwright/test";
+import { runCommand } from "./harness/actions";
 import { test } from "./harness/network-fixtures";
 import { launchRunner, runnerBuilt } from "./harness/weavie-runner";
 
@@ -39,6 +41,10 @@ test.describe("runner browser entry", () => {
       const workspaceUrl = page.url();
       expect(new URL(workspaceUrl).search).toBe("");
       expect(new URL(workspaceUrl).hash).toBe("");
+
+      await runCommand(page, "Open Folder…");
+      await expect(dialog.getByRole("textbox")).toHaveValue(dirname(runner.workspace));
+      await page.keyboard.press("Escape");
 
       await page.goto(runner.url, { waitUntil: "domcontentloaded" });
       await expect(page.locator(".layout-root")).toBeVisible({ timeout: 30_000 });

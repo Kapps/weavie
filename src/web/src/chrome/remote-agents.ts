@@ -68,6 +68,11 @@ export function removeAgent(name: string): void {
  */
 export async function openWorkspaceOn(name: string): Promise<boolean> {
   const id = remoteBackendId(name);
+  if (backendPhase(id) === "unopened") {
+    // It may have been opened there from another window or the phone since.
+    recheckBackend(id);
+    await backendSettled(id);
+  }
   if (backendPhase(id) !== "unopened") {
     return true;
   }

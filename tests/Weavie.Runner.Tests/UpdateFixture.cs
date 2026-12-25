@@ -53,6 +53,7 @@ internal static class UpdateFixture {
 			"worker",
 			launch => {
 				spawned.Add(store.StagedBuild!.Value);
+				backend.Executable = store.ActiveWorkerPath();
 				launches.Add(launch);
 			},
 			() => { },

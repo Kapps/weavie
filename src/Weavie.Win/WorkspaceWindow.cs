@@ -3,6 +3,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Web;
 using Weavie.Win.Hosting;
 using LayoutGeometry = Weavie.Core.Layout.WindowState;
@@ -17,7 +18,7 @@ namespace Weavie.Win;
 /// <see cref="IHostPlatform"/>, and implements <see cref="IShellWindow"/> so the web title bar drives it. Everything
 /// else lives in the shared core. Created/tracked by <see cref="AppController"/>, which owns the shared stores.
 /// </summary>
-internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuActions, IHostPlatform {
+internal sealed partial class WorkspaceWindow : Form, IWorkspaceWindow, IShellWindow, IShellMenuActions, IHostPlatform {
 	// Maps the WKWebView script-message API the shared frontend speaks onto WebView2's postMessage, so the web app
 	// runs unmodified across platforms.
 	private readonly AppController _app;

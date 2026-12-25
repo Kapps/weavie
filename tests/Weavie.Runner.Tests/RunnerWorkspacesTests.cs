@@ -35,7 +35,7 @@ public sealed class RunnerWorkspacesTests : IDisposable {
 		string folder = _root.CreateDirectory("never-opened");
 		await using var workspaces = Workspaces(path => UpdateFixture.Manager(path, new HttpClient()));
 
-		Assert.Null(workspaces.Reopen(folder));
+		Assert.Null(workspaces.Find(WorkspaceBackend.IdOf(folder)));
 		Assert.Throws<DirectoryNotFoundException>(() => workspaces.Open(_root.Combine("missing")));
 		Assert.Equal(WorkspaceBackend.HomeId, workspaces.OpenMostRecent().Id);
 		workspaces.Open(folder);
@@ -103,6 +103,25 @@ public sealed class RunnerWorkspacesTests : IDisposable {
 		Assert.True(fleet.Store.IsKnownDigest("sha256:101"));
 	}
 
+	[Fact]
+	public async Task EveryWorkspaceStartedOnABrokenBuildGoesBackToTheOldOne() {
+		var fleet = new Fleet(_root);
+		await using var workspaces = fleet.Workspaces;
+		UpdateFixture.StageBuild(fleet.Store, _root, 101);
+		string[] names = ["weavie", "game"];
+		foreach (string name in names) {
+			fleet.Open(name);
+			fleet.Break(name, build: 101);
+			fleet.Crash(name);
+		}
+
+		await Task.WhenAll(names.Select(fleet.ConfirmAsync));
+
+		Assert.All(names, name => Assert.Equal([101, 100], fleet.Spawned(name)));
+		Assert.All(names, name => Assert.Equal(100, fleet.Passed(name)));
+		Assert.Equal("rolled-back", workspaces.UpdateState?.Phase);
+	}
+
 	private RunnerWorkspaces Workspaces(Func<string?, BackendManager> createWorker) =>
 		new(_root.Combine("runner-workspaces.json"), createWorker);
 
@@ -124,20 +143,28 @@ public sealed class RunnerWorkspacesTests : IDisposable {
 	// Several open workspaces whose workers are supervised fakes, all running confirmed build 100.
 	private sealed class Fleet {
 		private readonly Dictionary<string, Worker> _workers = [];
+		private readonly TempDirectory _root;
 
 		public Fleet(TempDirectory root, params string[] names) {
+			_root = root;
 			Store = UpdateFixture.StoreRunning(root, 100);
 			Workspaces = new RunnerWorkspaces(root.Combine("runner-workspaces.json"), folder => {
 				var worker = new Worker(folder!, Store);
 				_workers.Add(Path.GetFileName(folder!), worker);
 				return worker.Manager;
 			});
-			foreach (string name in names) Workspaces.Open(root.CreateDirectory(name));
+			foreach (string name in names) Open(name);
 		}
 
 		public VersionStore Store { get; }
 
 		public RunnerWorkspaces Workspaces { get; }
+
+		public void Open(string name) => Workspaces.Open(_root.CreateDirectory(name));
+
+		public Task ConfirmAsync(string name) => Workspaces.ConfirmStagedWorkerAsync(_workers[name].Manager, Store, CancellationToken.None);
+
+		public void Crash(string name) => _workers[name].Launches[^1].NotifyExited(1);
 
 		public int? Passed(string name) => _workers[name].Manager.PassedBuild;
 

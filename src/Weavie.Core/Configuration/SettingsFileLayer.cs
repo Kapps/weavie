@@ -67,7 +67,7 @@ internal sealed class SettingsFileLayer : IDisposable {
 	/// comments or appending a new key self-documented with the definition's description.</summary>
 	public void SetValue(SettingDefinition definition, object? coerced) {
 		using var hold = FileSystem.HoldForWrite(FilePath);
-		var document = Load(FilePath).Syntax;
+		var document = LoadToChange();
 		var existing = FindEntries(document, definition.Key);
 		if (existing.Count > 0) {
 			// Update every form the key appears in — root dotted and nested under a hand-written [table] header —
@@ -116,7 +116,7 @@ internal sealed class SettingsFileLayer : IDisposable {
 	// hand-edited [table] header. An emptied table header is left in place: pruning it risks dropping comments.
 	public bool RemoveKey(string key) {
 		using var hold = FileSystem.HoldForWrite(FilePath);
-		var document = Load(FilePath).Syntax;
+		var document = LoadToChange();
 		var matches = FindEntries(document, key);
 		foreach (var (owner, node) in matches) {
 			owner.RemoveChild(node);
@@ -166,6 +166,14 @@ internal sealed class SettingsFileLayer : IDisposable {
 	}
 
 	public void Dispose() => _file.Dispose();
+
+	private DocumentSyntax LoadToChange() {
+		try {
+			return Load(FilePath).Syntax;
+		} catch (InvalidDataException ex) {
+			throw new SettingsFileMalformedException($"{FilePath} has TOML parse errors; fix or delete it before changing settings.", ex);
+		}
+	}
 
 	private static SettingsDocument Load(string path) {
 		string text;

@@ -130,8 +130,6 @@ through that repository's git, so what a repository ignores stays out of it.
 - A session's repo is on the machine the session runs on. A remote machine needs the workspace's main repo before it can
   hold sessions in the others ([workspaces.md](workspaces.md)).
 - A worktree loaded in two workspaces at once runs two agents on one saved conversation. Nothing prevents it.
-- Two workspaces holding the same repo each keep the worktree registry in memory; reconciliation against git
-  repairs a row one of them overwrote.
 - A session on another repo's own checkout is not offered; its branch can't be checked out a second time.
 
 ## Required coverage

@@ -43,10 +43,6 @@ public sealed class RunnerClient {
 	public Task<OpenMachineWorkspace?> FindRepoAsync(string origin, CancellationToken ct) => SendAsync(
 		HttpMethod.Get, $"{MachineApi.Find}?origin={Sent(origin)}", null, MachineJson.Default.OpenMachineWorkspace, ct);
 
-	/// <summary>The machine's workspace in <paramref name="folder"/>, or null when it isn't one.</summary>
-	public Task<OpenMachineWorkspace?> FindFolderAsync(string folder, CancellationToken ct) => SendAsync(
-		HttpMethod.Get, $"{MachineApi.Find}?folder={Uri.EscapeDataString(folder)}", null, MachineJson.Default.OpenMachineWorkspace, ct);
-
 	/// <summary>The folders in <paramref name="path"/>, or where the machine starts when null, marking checkouts of <paramref name="origin"/>.</summary>
 	public async Task<WorkspaceFolderListing> FoldersAsync(string? path, string? origin, CancellationToken ct) {
 		string query = string.Join('&', new[] {

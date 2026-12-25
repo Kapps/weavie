@@ -991,7 +991,8 @@ export class MockHost {
       return;
     }
 
-    const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    // A runner serves each workspace's page under `/w/<id>/`.
+    const relative = pathname.replace(/^\/(w\/[^/]+\/)?/, "") || "index.html";
     const resolved = normalize(join(this.distDir, relative));
     if (!resolved.startsWith(normalize(this.distDir))) {
       res.writeHead(403).end("forbidden");

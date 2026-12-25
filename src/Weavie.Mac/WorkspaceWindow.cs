@@ -6,6 +6,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Web;
 using Weavie.Mac.Hosting;
 using WebKit;
@@ -18,7 +19,7 @@ namespace Weavie.Mac;
 /// folder) so a second folder opens a real window the user switches between with normal macOS window switching, not a
 /// relaunch. App-global stores (settings, keybindings, recents, hotkeys, dialogs) are shared in from the controller.
 /// </summary>
-internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
+internal sealed partial class WorkspaceWindow : IWorkspaceWindow, IWebSurface, IShellMenuActions {
 	private readonly AppDelegate _app;
 	private readonly HostBridge _bridge = new();
 	private readonly MacAppMenuChannel _applicationMenu;

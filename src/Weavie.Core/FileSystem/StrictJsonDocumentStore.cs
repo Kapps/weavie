@@ -1,8 +1,8 @@
 namespace Weavie.Core.FileSystem;
 
 /// <summary>
-/// A store whose data the user accepted, so an unusable file is never reset or backed up: the failure is held and
-/// thrown from the first use, and a failed write leaves memory and disk agreeing.
+/// A store whose data the user accepted, so an unusable file is never reset or backed up: the failure is thrown
+/// from every use until the file is good again, and a failed write leaves memory and disk agreeing.
 /// </summary>
 /// <typeparam name="TState">The loaded state, replaced whole on every change.</typeparam>
 public abstract class StrictJsonDocumentStore<TState> : JsonDocumentStore where TState : class {
@@ -45,7 +45,10 @@ public abstract class StrictJsonDocumentStore<TState> : JsonDocumentStore where 
 	}
 
 	/// <inheritdoc/>
-	protected sealed override void Restore(string? text) => _state = text is null ? Empty() : Read(text);
+	protected sealed override void Restore(string? text) {
+		_state = text is null ? Empty() : Read(text);
+		_loadFailure = null;
+	}
 
 	/// <inheritdoc/>
 	protected sealed override string Render() => Write(_state!);

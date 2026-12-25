@@ -213,11 +213,6 @@ public sealed class SettingsStore : IDisposable {
 		lock (_gate) {
 			var definition = Registry.Require(key);
 			var layer = TargetLayerLocked(definition, workspaceRoot);
-			if (layer.Malformed) {
-				throw new SettingsFileMalformedException(
-					$"{layer.FilePath} has TOML parse errors; fix or delete it before changing settings.");
-			}
-
 			if (!TryCoerceJson(definition, value, out object? coerced, out string? coerceError)) {
 				throw new SettingValidationException(key, coerceError!);
 			}
@@ -249,11 +244,6 @@ public sealed class SettingsStore : IDisposable {
 		lock (_gate) {
 			var definition = Registry.Require(key);
 			var layer = TargetLayerLocked(definition, workspaceRoot);
-			if (layer.Malformed) {
-				throw new SettingsFileMalformedException(
-					$"{layer.FilePath} has TOML parse errors; fix or delete it before changing settings.");
-			}
-
 			object? previous = ResolveLocked(definition, workspaceRoot).Value;
 			bool removed = layer.RemoveKey(definition.Key);
 			ResetDependentsLocked(definition, layer, workspaceRoot, previous);

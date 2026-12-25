@@ -6,7 +6,7 @@ namespace Weavie.Hosting.Machines;
 
 /// <summary>
 /// The page's side of <see cref="RemoteMachines"/>: adding them, where this workspace is on one, what folders it has, and
-/// opening or cloning one there. The page never talks to a runner itself, so the runners' tokens stay in the host.
+/// opening or cloning one there. The page never talks to a runner itself, so a runner's own token stays in the host.
 /// </summary>
 internal sealed class MachineFeature : IDisposable {
 	private readonly MessageFeatureChannel _agents;
@@ -42,7 +42,7 @@ internal sealed class MachineFeature : IDisposable {
 			feature.HandleConcurrent("folders", MessageActivity.Droppable("Listing a machine's folders"),
 				WireJson.Default.FoldersRequest, WireJson.Default.WorkspaceFolderListing, async (message, ct) =>
 					await machines.Runner(message.Machine).FoldersAsync(
-						message.Path, message.Match ? await window.Origin(ct).ConfigureAwait(false) : null, ct).ConfigureAwait(false)),
+						message.Path ?? Beside(message.Machine, window.Workspace), message.Match ? await window.Origin(ct).ConfigureAwait(false) : null, ct).ConfigureAwait(false)),
 			feature.HandleConcurrent("open", MessageActivity.ActionFailed("Opening a folder on a machine"),
 				WireJson.Default.MachineFolder, WireJson.Default.MachineWorkspace, async (message, ct) => {
 					var open = await machines.Runner(message.Machine).OpenAsync(message.Folder, ct).ConfigureAwait(false);
@@ -67,6 +67,10 @@ internal sealed class MachineFeature : IDisposable {
 		];
 		machines.Changed += PushAgents;
 	}
+
+	// Another folder of the machine a window is on is most likely next to its own.
+	private static string? Beside(string machine, Workspace workspace) =>
+		machine == RemoteMachines.Own && workspace is Workspace.Local { Folder: var folder } ? Path.GetDirectoryName(folder) : null;
 
 	/// <summary>The added machines, as a page is told of them.</summary>
 	internal static IReadOnlyList<RemoteAgentName> Agents(RemoteMachines machines) => [.. machines.Added.Select(name => new RemoteAgentName(name))];

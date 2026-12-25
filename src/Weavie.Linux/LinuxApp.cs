@@ -15,7 +15,7 @@ namespace Weavie.Linux;
 /// The Linux app: a window per open workspace, or the home screen when there is none, and what those windows share. One
 /// process per user, which later launches hand themselves to. GTK main thread only, except <see cref="TakeAsync"/>.
 /// </summary>
-internal sealed partial class LinuxApp {
+internal sealed partial class LinuxApp : IWorkspaceApp<WorkspaceWindow> {
 	/// <summary>Runs work on the GTK main thread.</summary>
 	internal static readonly IUiDispatcher Ui = new DelegateUiDispatcher(GtkMain.Invoke);
 
@@ -24,6 +24,7 @@ internal sealed partial class LinuxApp {
 
 	private readonly AppSchemeHandler _scheme = new(WebRoot);
 	private readonly ApplicationHotkeys _hotkeys;
+	private readonly WorkspaceOpener<WorkspaceWindow> _opener;
 	private InstanceServer? _instance;
 
 	// The window used last comes first.
@@ -40,6 +41,7 @@ internal sealed partial class LinuxApp {
 			new FileCredentialStore(WeaviePaths.CredentialsDir),
 			settings => DesktopUpdater.ForThisApp(settings, ReleaseInstance),
 			runner: null);
+		_opener = new WorkspaceOpener<WorkspaceWindow>(this, Services.Machines, Recents);
 		_scheme.Register(WebKit.webkit_web_context_get_default());
 		_hotkeys = new ApplicationHotkeys(
 			Services.CommandRegistry,
@@ -58,7 +60,10 @@ internal sealed partial class LinuxApp {
 	/// <summary>The desktop's notifications, one channel per workspace.</summary>
 	internal LinuxNotificationService Notifications { get; } = new(Log);
 
-	private IEnumerable<WorkspaceWindow> Workspaces => _windows.OfType<WorkspaceWindow>();
+	/// <inheritdoc/>
+	public IEnumerable<WorkspaceWindow> Workspaces => _windows.OfType<WorkspaceWindow>();
+
+	private WelcomeWindow? Home => _windows.OfType<WelcomeWindow>().FirstOrDefault();
 
 	// What the shortcut and a launch with nothing to open act on. A hidden window comes first: nothing else brings it back.
 	private WebWindow? Foremost => _windows.Find(window => window.Hidden) ?? _windows.FirstOrDefault();
@@ -119,14 +124,6 @@ internal sealed partial class LinuxApp {
 		});
 	}
 
-	/// <summary>Closes the windows whose workspace <paramref name="window"/> shows too, now that it knows its repo's origin.</summary>
-	internal void CloseReplaced(WorkspaceWindow window) =>
-		Ui.Post(() => {
-			foreach (var other in Workspaces.Where(other => other != window && window.Shows(other.Workspace)).ToArray()) {
-				Close(other, home: false);
-			}
-		});
-
 	/// <summary>Disposes what the windows shared, lets another process be the app, and installs a wanted update. After the main loop.</summary>
 	internal void Shutdown() {
 		_hotkeys.Dispose();
@@ -143,6 +140,16 @@ internal sealed partial class LinuxApp {
 	private void ReleaseInstance() {
 		_instance?.DisposeAsync().AsTask().GetAwaiter().GetResult();
 		_instance = null;
+	}
+
+	/// <inheritdoc/>
+	public void RefreshHome() => Home?.Refresh();
+
+	/// <inheritdoc/>
+	public void CloseHome() {
+		if (Home is { } home) {
+			Close(home, home: false);
+		}
 	}
 
 	private void ShowHome() => _windows.Insert(0, new WelcomeWindow(this));
@@ -173,8 +180,8 @@ internal sealed partial class LinuxApp {
 		});
 	}
 
-	// In the workspace used last, or in a dialog on the home screen, whose page shows no notifications.
-	private void Tell(string level, string message, string detail) {
+	/// <summary>In the workspace used last, or in a dialog on the home screen, whose page shows no notifications.</summary>
+	public void Tell(string level, string message, string detail) {
 		if (Workspaces.FirstOrDefault() is { } window) {
 			window.Notify(level, $"{message}: {detail}");
 			return;

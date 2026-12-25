@@ -1,5 +1,5 @@
 import { FolderClosed, FolderGit2 } from "lucide-solid";
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { errorMessage } from "../error-message";
 import { nextIndex } from "../list-navigation";
 import { ModalShell, modalSubmitKeys, PromptButton } from "./ModalShell";
@@ -19,6 +19,7 @@ export interface FolderRequest {
 
 // Never a machine's name: those are not blank.
 const ADD_MACHINE = " ";
+const OTHER_REPO = "Another repository";
 const TYPING_PAUSE_MS = 400;
 
 /**
@@ -52,12 +53,27 @@ export function FolderDialog(props: {
       ? undefined
       : [shown.folder, ...shown.folders].find((folder) => folder.path === path().trim());
   };
-  const cloning = (): boolean => matching && named()?.match !== true;
+  const refused = (): boolean => {
+    const at = named();
+    return at !== undefined && !selectable(at);
+  };
+  // Keeps its answer while the path waits to be listed, so the button's label holds still.
+  const cloning = createMemo<boolean>((before) => {
+    const at = named();
+    return at === undefined ? before : matching && !at.match;
+  }, false);
   const ready = (): boolean =>
-    !busy() && (matching ? named() !== undefined : path().trim().length > 0);
+    !busy() && !refused() && (matching ? named() !== undefined : path().trim().length > 0);
   const label = (): string => {
     if (cloning()) return busy() ? "Cloning…" : "Clone Here";
     return busy() ? "Opening…" : "Open";
+  };
+
+  // Tab reaches the list at one row: the selected one, or the first.
+  const tabStop = (row: MachineFolder | null, index: number): 0 | -1 => {
+    const at = folders().find((folder) => folder.path === path().trim());
+    const first = listing()?.parent === null ? 0 : -1;
+    return (at === undefined ? index === first : at === row) ? 0 : -1;
   };
 
   // Brings the selected row into view with the keyboard on the list, unless the fields above it are in use.
@@ -91,8 +107,8 @@ export function FolderDialog(props: {
         ? found.folder
         : found.folders.find((folder) => folder.match);
       if (match !== undefined) select(match);
-      else if (!typed) {
-        setPath(found.folder.path);
+      else {
+        if (!typed) setPath(found.folder.path);
         settleOnList();
       }
     } catch (failure) {
@@ -195,7 +211,7 @@ export function FolderDialog(props: {
           <PromptButton
             label={label()}
             shortcut="Enter"
-            title={`${label()} (Enter)`}
+            title={refused() ? OTHER_REPO : `${label()} (Enter)`}
             onClick={() => void submit()}
             disabled={!ready()}
             primary
@@ -247,7 +263,7 @@ export function FolderDialog(props: {
             <button
               type="button"
               class="ui-row"
-              tabindex={-1}
+              tabindex={tabStop(null, -1)}
               title="Parent folder (←)"
               onClick={() => void goTo(parent(), false)}
             >
@@ -260,15 +276,15 @@ export function FolderDialog(props: {
         </Show>
         <div role="listbox" aria-label="Folders">
           <For each={folders()}>
-            {(folder) => (
+            {(folder, index) => (
               <button
                 type="button"
                 class="ui-row"
                 role="option"
-                tabindex={-1}
+                tabindex={tabStop(folder, index())}
                 aria-selected={folder === named()}
                 aria-disabled={!selectable(folder)}
-                title={selectable(folder) ? folder.path : "Another repository"}
+                title={selectable(folder) ? "Look inside (→)" : OTHER_REPO}
                 onClick={() => tap(folder)}
               >
                 <span class="ui-icon" aria-hidden="true">

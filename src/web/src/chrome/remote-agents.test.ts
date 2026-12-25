@@ -5,9 +5,11 @@ const calls = vi.hoisted(() => ({
   resolvers: new Map<string, (signal: AbortSignal) => Promise<string | null>>(),
   log: [] as string[],
   answers: {} as Record<string, unknown>,
+  phase: "unopened",
+  recheckedPhase: "unopened",
 }));
 vi.mock("../bridge", () => ({
-  backendPhase: () => "unopened",
+  backendPhase: () => calls.phase,
   backendSettled: async () => {},
   connectBackend: (
     id: string,
@@ -34,7 +36,10 @@ vi.mock("../bridge", () => ({
       return answer;
     },
   }),
-  recheckBackend: (id: string) => calls.log.push(`recheck ${id}`),
+  recheckBackend: (id: string) => {
+    calls.phase = calls.recheckedPhase;
+    calls.log.push(`recheck ${id}`);
+  },
   registerHomeFeature: () => () => {},
   remoteBackendId: (name: string) => `remote:${name}`,
 }));
@@ -50,6 +55,7 @@ beforeEach(() => {
   calls.connected.length = 0;
   calls.log.length = 0;
   calls.answers = {};
+  calls.phase = calls.recheckedPhase = "unopened";
   asked.folder.mockClear();
 });
 
@@ -106,12 +112,18 @@ describe("openWorkspaceOn", () => {
     expect(asked.folder).toHaveBeenCalledWith(
       expect.objectContaining({ title: "game on bob", machine: "bob" }),
     );
-    expect(calls.log).toEqual(["recheck remote:bob"]);
+    expect(calls.log).toEqual(["recheck remote:bob", "recheck remote:bob"]);
 
     calls.log.length = 0;
     asked.folder.mockResolvedValueOnce(false);
     expect(await agents.openWorkspaceOn("bob")).toBe(false);
-    expect(calls.log).toEqual([]);
+    expect(calls.log).toEqual(["recheck remote:bob"]);
+  });
+
+  it("doesn't ask when the workspace was opened there since", async () => {
+    calls.recheckedPhase = "online";
+    expect(await agents.openWorkspaceOn("bob")).toBe(true);
+    expect(asked.folder).not.toHaveBeenCalled();
   });
 
   it("doesn't ask for a workspace no machine can recognise", async () => {

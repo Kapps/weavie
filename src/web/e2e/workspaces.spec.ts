@@ -40,6 +40,7 @@ function serveFolders(host: MockHost, hasGame: boolean): void {
       folder(`${SRC}/infra`, true, false),
       folder(`${SRC}/notes`, false, false),
     ],
+    [`${SRC}/infra`]: [],
     [`${SRC}/notes`]: [],
     [`${SRC}/game`]: [folder(`${SRC}/game/levels`, false, false)],
   };
@@ -133,6 +134,48 @@ test.describe("workspaces on other machines", () => {
     await remote.waitUntilConnected();
     await expect(dialog).toHaveCount(0);
     await expect(location).toHaveValue("remote:devbox");
+
+    await location.selectOption("local");
+    await location.selectOption({ label: "devbox" });
+    await expect(location).toHaveValue("remote:devbox");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("a machine whose copy was opened from elsewhere meanwhile needs no folder", async ({
+    page,
+  }) => {
+    serveFolders(host, true);
+    host.setMachine("devbox", null);
+    const start = host.checkpoint();
+    const location = await openSessions(page, host);
+    await host.waitForHost("request", "machines", "connect", start);
+    host.setMachine("devbox", remote);
+    await location.selectOption({ label: "devbox" });
+    await expect(location).toHaveValue("remote:devbox");
+    await expect(dialogOf(page, "game on devbox")).toHaveCount(0);
+  });
+
+  test("another repo's folder is refused, and Tab goes from its path to the list", async ({
+    page,
+  }) => {
+    serveFolders(host, true);
+    host.setMachine("devbox", null);
+    const location = await openSessions(page, host);
+    await location.selectOption({ label: "devbox" });
+    const dialog = dialogOf(page, "game on devbox");
+    await expect(dialog.getByRole("button", { name: "Open", exact: true })).toBeEnabled();
+
+    await dialog.getByRole("textbox", { name: "Folder" }).fill(`${SRC}/infra`);
+    const clone = dialog.getByRole("button", { name: "Clone Here" });
+    await expect(clone).toHaveAttribute("title", "Another repository");
+    await expect(clone).toBeDisabled();
+
+    await dialog.getByRole("textbox", { name: "Folder" }).fill(`${SRC}/notes`);
+    await expect(clone).toBeEnabled();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: ".." })).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(row(dialog, "game")).toBeFocused();
   });
 
   test("a machine without the repo clones it into the folder shown, and says why it couldn't", async ({
@@ -240,6 +283,8 @@ test.describe("workspaces on other machines", () => {
     });
     const ran = host.requestHost("device", "command", { id, args: {}, session: local.address });
 
+    // An agent that runs it isn't kept waiting for a folder to be picked.
+    expect((await ran).payload).toMatchObject({ ok: true });
     const dialog = dialogOf(page, "Open Remote Folder");
     const path = dialog.getByRole("textbox", { name: "Folder" });
     await expect(path).toHaveValue("/home/dev");
@@ -266,7 +311,6 @@ test.describe("workspaces on other machines", () => {
     await page.keyboard.press("Enter");
     expect(answered(await opened)).toEqual({ machine: "devbox", folder: `${SRC}/game` });
     await expect(dialog).toHaveCount(0);
-    expect((await ran).payload).toMatchObject({ ok: true });
   });
 });
 
@@ -355,7 +399,7 @@ test.describe("phone", () => {
       );
       host.onHost("request", "machines", "workspaces", (message) =>
         host.respond(message, [
-          { path: "/", folder: `${SRC}/game`, origin: null },
+          { path: "/w/1/", folder: `${SRC}/game`, origin: null },
           { path: "/w/2/", folder: `${SRC}/infra`, origin: null },
         ]),
       );
@@ -375,7 +419,7 @@ test.describe("phone", () => {
           buildNumber: "test",
         };
       }, CHROME);
-      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await page.goto(host.pageUrl("/w/1/"), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
       host.publishHost("commands", "catalog", {
         commands: [CommandIds.openFolder, CommandIds.openRecentWorkspace].map((id) =>
@@ -403,6 +447,8 @@ test.describe("phone", () => {
       await page.getByRole("button", { name: "Cancel" }).tap();
 
       await name.tap();
+      await expect(page.getByRole("menuitem", { name: "game" }).locator("svg")).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "infra" }).locator("svg")).toHaveCount(0);
       const opened = host.waitForHost("request", "machines", "open");
       await page.getByRole("menuitem", { name: "infra" }).tap();
       expect((await opened).payload).toEqual({ machine: "", folder: `${SRC}/infra` });

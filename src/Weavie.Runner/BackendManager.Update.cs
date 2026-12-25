@@ -44,13 +44,7 @@ public sealed partial class BackendManager {
 
 			await enterSwap().ConfigureAwait(false);
 			progress("updating", "restarting the worker");
-			lock (_gate) {
-				// Stop() (not just a respawn) so the swap starts with a clean crash history — a rollback
-				// restarted straight from Failed would inherit the bad build's crashes and insta-trip the breaker.
-				backend.Supervisor!.Stop();
-				backend.Supervisor.Start();
-			}
-
+			Restart(backend);
 			await ConfirmOrRollbackAsync(backend, update.Store, working, progress, ct).ConfigureAwait(false);
 		});
 	}
@@ -194,6 +188,12 @@ public sealed partial class BackendManager {
 		while (true) {
 			ct.ThrowIfCancellationRequested();
 			if (supervisor.State is SupervisorState.Failed or SupervisorState.Idle) {
+				// Another workspace rolled the build back first, so this one only has to follow.
+				if (backend.Executable != store.ActiveWorkerPath()) {
+					Restart(backend);
+					continue;
+				}
+
 				if (rolledBackFrom is not null) {
 					report("failed", "rollback build also failed to start — worker left stopped; see the runner console");
 					return;
@@ -213,11 +213,7 @@ public sealed partial class BackendManager {
 
 				report("rolled-back", $"build {badBuild} failed health probation — rolled back to build {restored}");
 				rolledBackFrom = badBuild;
-				lock (_gate) {
-					supervisor.Stop();
-					supervisor.Start();
-				}
-
+				Restart(backend);
 				continue;
 			}
 
@@ -277,6 +273,15 @@ public sealed partial class BackendManager {
 			}
 
 			return;
+		}
+	}
+
+	// Stop() (not just a respawn) so the build starts with a clean crash history — a rollback restarted straight
+	// from Failed would inherit the bad build's crashes and insta-trip the breaker.
+	private void Restart(WorkspaceBackend backend) {
+		lock (_gate) {
+			backend.Supervisor!.Stop();
+			backend.Supervisor.Start();
 		}
 	}
 

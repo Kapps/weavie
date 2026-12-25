@@ -18,13 +18,19 @@ const [folder, setFolder] = createSignal<(Asked<boolean> & { request: FolderRequ
   null,
 );
 
-/** Asks for a remote machine to add; its name, or null when none was. */
+/** Asks for a remote machine to add; its name, or null when none was. Asking again cancels the first. */
 export const askMachine = (): Promise<string | null> =>
-  new Promise((settle) => setAdding({ settle }));
+  new Promise((settle) => {
+    adding()?.settle(null);
+    setAdding({ settle });
+  });
 
-/** Asks for a folder and does what `request` does with it; false when none was picked. */
+/** Asks for a folder and does what `request` does with it; false when none was picked. Asking again cancels the first. */
 export const askFolder = (request: FolderRequest): Promise<boolean> =>
-  new Promise((settle) => setFolder({ request, settle }));
+  new Promise((settle) => {
+    folder()?.settle(false);
+    setFolder({ request, settle });
+  });
 
 /** Picks a folder on a remote machine and shows it in a window of its own. */
 export async function openRemoteFolder(): Promise<void> {

@@ -44,8 +44,6 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 		var opened = await Runner.OpenAsync(game, CancellationToken.None);
 
 		Assert.Equal(opened.Path, (await Runner.FindRepoAsync(Origin, CancellationToken.None))?.Path);
-		Assert.Equal(opened.Path, (await Runner.FindFolderAsync(game, CancellationToken.None))?.Path);
-		Assert.Null(await Runner.FindFolderAsync(_machine.Path, CancellationToken.None));
 	}
 
 	[Fact]

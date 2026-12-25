@@ -360,6 +360,20 @@ public sealed class SettingsStoreTests : IDisposable {
 	}
 
 	[Fact]
+	public void AFileBrokenByHandSinceItWasRead_RefusesChanges_NonDestructively() {
+		using var store = new SettingsStore(ScalarRegistry(), FilePath, enableWatcher: false, WorkspaceFile);
+		store.Set("t.str", Json("\"kept\""));
+		const string broken = "t.str = = oops\n";
+		File.WriteAllText(FilePath, broken);
+
+		Assert.Throws<SettingsFileMalformedException>(() => store.Set("t.str", Json("\"x\"")));
+		Assert.Throws<SettingsFileMalformedException>(() => store.Clear("t.str"));
+
+		Assert.Equal(broken, File.ReadAllText(FilePath));
+		Assert.Equal("kept", store.Resolve("t.str").Value);
+	}
+
+	[Fact]
 	public void EnvShadow_IsReported_AndEffectiveValueUnchanged() {
 		using (EnvScope("WEAVIE_T_STR", "env-wins")) {
 			using var store = new SettingsStore(ScalarRegistry(), FilePath, enableWatcher: false, WorkspaceFile);

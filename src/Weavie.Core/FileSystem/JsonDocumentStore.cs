@@ -84,14 +84,20 @@ public abstract class JsonDocumentStore {
 		Gate.Enter();
 		try {
 			RefreshLocked();
-			return new SharedScope(Gate, null);
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			Report($"could not re-read {FilePath}: {ex.Message}");
 		} catch {
 			Gate.Exit();
 			throw;
 		}
+
+		return new SharedScope(Gate, null);
 	}
 
-	/// <summary>As <see cref="Shared"/>, and keeps other processes from saving until this change is persisted.</summary>
+	/// <summary>
+	/// As <see cref="Shared"/>, and keeps other processes from saving until this change is persisted. Throws when the
+	/// file can't be read: saving then would erase what the others wrote.
+	/// </summary>
 	protected SharedScope SharedChange() {
 		Gate.Enter();
 		IDisposable? hold = null;
@@ -107,42 +113,41 @@ public abstract class JsonDocumentStore {
 	}
 
 	private void RefreshLocked() {
-		string? text;
-		try {
-			text = _fileSystem.FileExists(FilePath) ? _fileSystem.ReadAllText(FilePath) : null;
-		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-			Report($"could not re-read {FilePath}: {ex.Message}");
+		string? text = ReadText();
+		if (text != _text) {
+			UseLocked(text);
+		}
+	}
+
+	private string? ReadText() => _fileSystem.FileExists(FilePath) ? _fileSystem.ReadAllText(FilePath) : null;
+
+	private void UseLocked(string? text) {
+		_text = text;
+		if (text is null) {
+			Establish();
 			return;
 		}
 
-		if (text != _text) {
-			Load();
+		try {
+			Restore(text);
+		} catch (JsonException ex) {
+			OnUnusable(text, ex);
 		}
 	}
 
 	/// <summary>Loads the backing file under the shared recovery contract.</summary>
 	protected void Load() {
 		lock (Gate) {
-			_text = null;
-			if (!_fileSystem.FileExists(FilePath)) {
-				Establish();
-				return;
-			}
-
-			string text;
+			string? text;
 			try {
-				text = _fileSystem.ReadAllText(FilePath);
+				text = ReadText();
 			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+				_text = null;
 				OnUnusable(null, ex);
 				return;
 			}
 
-			_text = text;
-			try {
-				Restore(text);
-			} catch (JsonException ex) {
-				OnUnusable(text, ex);
-			}
+			UseLocked(text);
 		}
 	}
 

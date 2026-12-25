@@ -3,6 +3,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Web;
 using Weavie.Linux.Hosting;
 using LayoutGeometry = Weavie.Core.Layout.WindowState;
@@ -10,7 +11,7 @@ using LayoutGeometry = Weavie.Core.Layout.WindowState;
 namespace Weavie.Linux;
 
 /// <summary>One workspace in a window of its own: a thin shell over its <see cref="HostCore"/>, and its File-menu actions.</summary>
-internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
+internal sealed class WorkspaceWindow : WebWindow, IWorkspaceWindow, IShellMenuActions {
 	private readonly SystemNotificationChannel _notifications;
 	private readonly HostCore _core;
 
@@ -38,11 +39,11 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 		_ = LoadAsync();
 	}
 
-	/// <summary>What this window was opened on.</summary>
-	internal Workspace Workspace => _core.Workspace;
+	/// <inheritdoc/>
+	public Workspace Workspace => _core.Workspace;
 
-	/// <summary>Whether opening <paramref name="workspace"/> should come to this window.</summary>
-	internal bool Shows(Workspace workspace) => _core.Shows(workspace);
+	/// <inheritdoc/>
+	public bool Shows(Workspace workspace) => _core.Shows(workspace);
 
 	/// <summary>Reveals <paramref name="file"/> in this window once its page can show it.</summary>
 	internal void RevealFile(string file) => _core.RequestOpenPath(file);
@@ -92,7 +93,6 @@ internal sealed class WorkspaceWindow : WebWindow, IShellMenuActions {
 	private async Task LoadAsync() {
 		try {
 			await Task.Run(new WebAppLauncher(this, _core).LaunchBundleAsync).ConfigureAwait(false);
-			App.CloseReplaced(this);
 		} catch (Exception ex) {
 			App.ReportLoadFailure(this, ex);
 		}

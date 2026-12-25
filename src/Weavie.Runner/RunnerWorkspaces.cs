@@ -39,9 +39,6 @@ public sealed class RunnerWorkspaces : IAsyncDisposable {
 	/// <summary>The worker of the workspace opened last, or of the home screen when there is none.</summary>
 	public WorkspaceBackend OpenMostRecent() => Start(Known is [var last, ..] ? last : null);
 
-	/// <summary>The worker of <paramref name="folder"/> when it was opened here before, or null.</summary>
-	public WorkspaceBackend? Reopen(string folder) => Find(WorkspaceBackend.IdOf(folder));
-
 	/// <summary>The worker of <paramref name="id"/> when it was already started.</summary>
 	public WorkspaceBackend? Running(string id) {
 		lock (_gate) return _open.GetValueOrDefault(id)?.Current;

@@ -23,7 +23,7 @@ public sealed partial class SuggestionDismissals : JsonDocumentStore {
 	/// <summary>Whether <paramref name="id"/> was dismissed forever in this workspace.</summary>
 	public bool IsDismissed(string id) {
 		ArgumentException.ThrowIfNullOrEmpty(id);
-		lock (Gate) {
+		using (Shared()) {
 			return _dismissed.Contains(id);
 		}
 	}
@@ -31,7 +31,7 @@ public sealed partial class SuggestionDismissals : JsonDocumentStore {
 	/// <summary>Records <paramref name="id"/> as dismissed forever and persists.</summary>
 	public void Add(string id) {
 		ArgumentException.ThrowIfNullOrEmpty(id);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (_dismissed.Add(id)) {
 				PersistLocked();
 			}

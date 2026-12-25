@@ -1951,11 +1951,15 @@ export default function App(): JSX.Element {
       ...startDesktopUpdates(),
       registerCommand(CommandIds.openFolder, () => {
         if (NATIVE_SHELL) return publishMenuAction("open-folder");
-        return switchesWorkspaces() ? pickFolderHere() : false;
+        if (!switchesWorkspaces()) return false;
+        void pickFolderHere();
+        return true;
       }),
-      registerCommand(CommandIds.openRemoteFolder, () =>
-        NATIVE_SHELL ? openRemoteFolder() : false,
-      ),
+      registerCommand(CommandIds.openRemoteFolder, () => {
+        if (!NATIVE_SHELL) return false;
+        void openRemoteFolder();
+        return true;
+      }),
       registerCommand(CommandIds.openRecentWorkspace, (args) => {
         const key = (args as { key?: unknown } | undefined)?.key;
         if (typeof key !== "string" || key.length === 0) return false;
@@ -2080,7 +2084,7 @@ export default function App(): JSX.Element {
       registerCommand(CommandIds.connectRemoteAgent, async (args) => {
         const agent = agentFromArgs(args);
         if (agent === null) {
-          await connectRemoteAgent();
+          void connectRemoteAgent();
         } else {
           await addAgent(agent);
         }

@@ -1,10 +1,11 @@
 using Weavie.Core.Workspaces;
+using Weavie.Hosting.Desktop;
 
 namespace Weavie.Mac;
 
 // Workspace opening shared by the welcome screen and the web File menu: open a new window, or focus the one
 // already showing that workspace.
-public sealed partial class AppDelegate {
+public sealed partial class AppDelegate : IWorkspaceApp<WorkspaceWindow> {
 	/// <summary>Shows the Open Folder picker; the chosen folder opens in a new window via <see cref="OpenOrFocus"/>.</summary>
 	internal void OpenFolderInteractive() {
 		var panel = NSOpenPanel.OpenPanel;
@@ -18,45 +19,26 @@ public sealed partial class AppDelegate {
 		}
 	}
 
-	/// <summary>
-	/// Shows <paramref name="workspace"/>: focuses the window that has it open, else opens a new one, and records it in
-	/// recents. Returns the window, or <c>null</c> after saying why it can't be opened (its recents entry is pruned).
-	/// </summary>
-	internal WorkspaceWindow? OpenOrFocus(Workspace workspace) {
-		if (Services.Machines.Problem(workspace) is { } problem) {
-			Recents.Remove(workspace);
-			string message = $"Couldn't open {workspace.Label}";
-			if (Frontmost is { } front) {
-				front.Notify("warn", $"{message}: {problem}");
-			} else {
-				using var alert = new NSAlert { AlertStyle = NSAlertStyle.Warning, MessageText = message, InformativeText = problem };
-				alert.RunModal();
-			}
-
-			_welcome?.RefreshRecents(); // drop the dead row if the welcome screen is showing it
-			return null;
-		}
-
-		var existing = _windows.FirstOrDefault(window => window.Shows(workspace));
-		Recents.Add(existing?.Workspace ?? workspace);
-		if (existing is not null) {
-			Focus(existing);
-			CloseWelcome();
-			return existing;
-		}
-
+	/// <summary>Shows <paramref name="workspace"/>; its window, or null after telling the user why it can't be opened.</summary>
+	internal WorkspaceWindow? OpenOrFocus(Workspace workspace) => _opener!.Open(workspace, Focus, () => {
 		var window = new WorkspaceWindow(this, workspace);
 		_windows.Add(window);
 		_lastActive = window;
-		CloseWelcome();
 		return window;
-	}
+	});
 
-	/// <summary>Closes the windows whose workspace <paramref name="window"/> shows too, now that it knows its repo's origin.</summary>
-	internal void CloseReplaced(WorkspaceWindow window) {
-		foreach (var other in _windows.Where(other => other != window && window.Shows(other.Workspace)).ToArray()) {
-			other.Window.Close();
+	IEnumerable<WorkspaceWindow> IWorkspaceApp<WorkspaceWindow>.Workspaces => _windows;
+
+	void IWorkspaceApp<WorkspaceWindow>.RefreshHome() => _welcome?.RefreshRecents();
+
+	void IWorkspaceApp<WorkspaceWindow>.Tell(string level, string message, string detail) {
+		if (Frontmost is { } front) {
+			front.Notify(level, $"{message}: {detail}");
+			return;
 		}
+
+		using var alert = new NSAlert { AlertStyle = NSAlertStyle.Warning, MessageText = message, InformativeText = detail };
+		alert.RunModal();
 	}
 
 	/// <summary>The empty state: a welcome window (welcome.html) shown at launch when no workspace resolves.</summary>
@@ -74,7 +56,7 @@ public sealed partial class AppDelegate {
 
 	// Dismisses the welcome window once a workspace opens; the workspace window already exists, so this isn't the
 	// last window closing (the app keeps running).
-	private void CloseWelcome() {
+	void IWorkspaceApp<WorkspaceWindow>.CloseHome() {
 		_welcome?.Window.Close();
 		_welcome = null;
 	}

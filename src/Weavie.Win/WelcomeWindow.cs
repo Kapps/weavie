@@ -138,20 +138,14 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		_bridge.Attach(_webView);
 		_controller = new WelcomeController(
 			new WelcomeHost(_bridge, this, _dispatcher, new FixedShellWindow(WindowChrome.NativeFrame)), _app.Services, $"https://{AppHost}/welcome.html", () => _app.Recents.Items,
-			() => _app.OpenFolderInteractive(this), Open);
+			() => _app.OpenFolderInteractive(this), workspace => _app.OpenOrFocus(workspace));
 
 		// Always the bundled wwwroot over https://weavie.dev/; the empty state never probes for a Vite dev server.
 		await _controller.ShowAsync();
 	}
 
-	// From the welcome page: open the workspace, else (OpenOrFocus prunes one that can't be) refresh the list so the
-	// dead row disappears. A successful open closes this window (CloseWelcome).
-	private void Open(Workspace workspace) {
-		// _controller is set in InitializeAsync before any message can route here, so it is non-null by now.
-		if (_app.OpenOrFocus(workspace) is null) {
-			_ = _controller!.RefreshAsync();
-		}
-	}
+	/// <summary>Brings the recent list up to date. Before the page has started there is nothing to refresh.</summary>
+	public void RefreshRecents() => _ = _controller?.RefreshAsync();
 
 	// IWebSurface — the WebView2 ops the shared welcome flow drives; WebView2 is UI-thread-affine, so each marshals.
 	void IWebSurface.SetPageZoom(double factor) => _webView.ZoomFactor = factor;

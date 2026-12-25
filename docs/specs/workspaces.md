@@ -29,7 +29,7 @@ flowchart LR
 
 1. A window shows only its workspace's sessions, from this computer and from every remote machine.
 2. A workspace is recognised by its main repo, the folder that was opened, through that folder's git `origin`. Two
-   spellings of one origin (`https`, `ssh`, with or without `.git`) are the same repo (`RepoOrigin`).
+   spellings of one origin (`https`, `ssh`, any port, with or without `.git`) are the same repo (`RepoOrigin`).
 3. A workspace can have sessions in other repos ([multi-repo-workspaces.md](multi-repo-workspaces.md)). They belong to
    the workspace they were started in. Opening such a repo's folder makes it a workspace of its own.
 4. A remote machine is added once, on the user's computer, and every workspace can use it.
@@ -45,7 +45,14 @@ nothing yet (`None`, the home screen). One `HostCore` serves one `Workspace`, wh
 whether a window already has a workspace, and opening one that does brings that window forward.
 
 A `Remote` window's sessions, git, files, terminals and agents all run on its machine. New Session there doesn't offer
-this computer, so no code lands on it. Opening the same repo from a local folder replaces the window.
+this computer, so no code lands on it. Opening the same repo from a local folder gives a second window, which can have
+sessions here too. The first stays open until the user closes it, because a message half written there would be lost.
+
+A local folder is known by its path, so two checkouts of one repo on this computer are two windows. Their local sessions
+are separate, and both show the same sessions on each remote machine.
+
+On the desktop, `WorkspaceOpener` (Hosting) owns opening one: which window comes forward, what recents remember, and what
+the user is told when it can't be opened. Each app supplies only its windows.
 
 Recents (`~/.weavie/recents.json`) holds both kinds, marking a remote one with a cloud and `machine: path`.
 
@@ -71,8 +78,8 @@ sequenceDiagram
     end
 ```
 
-- The page never holds a runner's token or address. It asks its own host (`MachineFeature`), which asks the runner
-  (`RunnerClient`).
+- The page never holds a runner's own token. It asks its own host (`MachineFeature`), which asks the runner
+  (`RunnerClient`), and is given the worker's address with the token all of that runner's workers take.
 - The folder list starts beside the workspaces the machine already has, or in the home folder of the runner's user. It
   reads the `origin` of each repo it lists to mark the matching one, and searches nothing else.
 - A folder with no `origin` can't be recognised on another machine, so its workspace has sessions only where it is.
@@ -87,9 +94,13 @@ right one under `/w/<id>/` (`WorkerForwarder`). A worker serves one folder and k
 - A worker that crashes, hangs or restarts leaves the others running.
 - A session belongs to a workspace because it lives in that workspace's worker. Agents list and message only those.
 - After a restart, the runner starts the workspaces that had loaded sessions. Any other starts when it is opened.
+- A worker runs until the runner stops, whether or not it has sessions, and a folder once opened stays in the list of
+  workspaces for as long as it exists.
 - Each workspace takes an update when its own sessions are idle ([runner-auto-update.md](runner-auto-update.md)).
-- Workers share the files directly under `~/.weavie`. Each save re-reads the file under a lock first, so one never erases
-  another's change.
+- Workers share the files directly under `~/.weavie`, and those kept per repo: its worktree list, recent files,
+  corrections and dismissed suggestions. Each save re-reads the file under a lock first, so one never erases another's
+  change, and is refused when the file can't be read (`JsonDocumentStore.SharedChange`).
+- An ACP agent installed from one workspace shows in another once its agents are reloaded, or its worker restarts.
 
 ## In a browser
 
@@ -97,7 +108,8 @@ The runner's address signs in once for the machine, then reopens the workspace t
 opened yet it shows the home screen, served by a worker with no folder.
 
 On a phone, the workspace's name is a menu of the machine's workspaces and **Open Folder…**. New Session names the machine
-instead of calling it "Local". There is one machine, the runner's own, so the folder list has no machine to pick.
+instead of calling it "Local". There is one machine, the runner's own, so the folder list has no machine to pick, and it
+starts beside the open workspace.
 
 ## Left on this computer
 

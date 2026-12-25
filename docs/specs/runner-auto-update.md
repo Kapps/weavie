@@ -273,7 +273,7 @@ user is:
 Runner and worker must agree exactly on the launch surface: the argv contract
 (`--remote --port --bind --workspace --runner --token --spawn-contract`, without `--workspace` for the home screen) and the bridge/control endpoints on
 the given port. Contract 4 is one worker per workspace, served under a path of the runner's address. The contract also
-covers the files workers share under `~/.weavie`: during an update two builds use them at once, so a change to a shared
+covers the files workers share under `~/.weavie`, listed in [workspaces.md](workspaces.md): during an update two builds use them at once, so a change to a shared
 file's format needs a new contract. The runner passes its compiled generation at
 every spawn; Headless rejects a missing or different generation before startup, and `/control/status`
 reports the worker's compiled generation for runtime confirmation.

@@ -103,8 +103,8 @@ saves nothing unless the runner answers. A token passed that way is recorded in 
 form keeps it out. `weavie.session.disconnectRemote` forgets one by name.
 
 Registered agents are persisted by the local host as `{name, url, token}`, once for every workspace, and stay there: the
-page knows only their names. On every connection attempt it asks its host where the workspace is on that machine, which
-also starts the worker after a restart. Changing the runner token rotates the workers' token too.
+page knows only their names. On every connection attempt it asks its host where the workspace is on that machine, and is
+given its worker's address with the workers' token. Asking also starts the worker after a restart. Changing the runner token rotates the workers' token too.
 
 ## Authentication and TLS
 

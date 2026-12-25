@@ -52,43 +52,33 @@ internal sealed partial class LinuxApp {
 			return;
 		}
 
-		var home = _windows.OfType<WelcomeWindow>().FirstOrDefault();
-		if (Services.Machines.Problem(workspace) is { } problem) {
-			Recents.Remove(workspace);
-			home?.Refresh();
-			Tell("warn", $"Couldn't open {workspace.Label}", problem);
-			return;
-		}
-
 		// Matched on the identity that keys a workspace's saved state: two windows on one would overwrite each other's.
 		if (_closing.FirstOrDefault(closing => closing.Key is WorkspaceWindow window && window.Workspace.Id == workspace.Id).Value is { } closing) {
 			_ = OpenAfterAsync(closing, workspace, file, activationToken);
 			return;
 		}
 
-		var open = Workspaces.FirstOrDefault(window => window.Shows(workspace));
-		if (open is not null) {
-			open.Activate(activationToken);
-			MarkUsed(open);
-		} else {
-			try {
-				open = new WorkspaceWindow(this, workspace, activationToken);
-			} catch (Exception ex) {
-				Log($"[weavie] opening {workspace.Label} failed: {ex}");
-				Tell("error", $"Couldn't open {workspace.Label}", ex.Message);
-				return;
-			}
-
-			_windows.Insert(0, open);
-		}
-
-		Recents.Add(open.Workspace);
+		var shown = _opener.Open(
+			workspace,
+			window => {
+				window.Activate(activationToken);
+				MarkUsed(window);
+			},
+			() => Create(workspace, activationToken));
 		if (file is not null) {
-			open.RevealFile(file);
+			shown?.RevealFile(file);
 		}
+	}
 
-		if (home is not null) {
-			Close(home, home: false);
+	private WorkspaceWindow? Create(Workspace workspace, string activationToken) {
+		try {
+			var window = new WorkspaceWindow(this, workspace, activationToken);
+			_windows.Insert(0, window);
+			return window;
+		} catch (Exception ex) {
+			Log($"[weavie] opening {workspace.Label} failed: {ex}");
+			Tell("error", $"Couldn't open {workspace.Label}", ex.Message);
+			return null;
 		}
 	}
 

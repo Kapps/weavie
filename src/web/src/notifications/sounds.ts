@@ -36,10 +36,14 @@ function audioFor(url: string): HTMLAudioElement {
   return audio;
 }
 
+// Under the page's own folder, which on a remote machine is not the site root.
+const packUrl = (pack: string, file: string): string =>
+  `${import.meta.env.BASE_URL}sounds/${pack}/${file}`;
+
 function loadManifest(pack: string): Promise<PackManifest | null> {
   let pending = manifests.get(pack);
   if (pending === undefined) {
-    pending = fetch(`/sounds/${pack}/openpeon.json`)
+    pending = fetch(packUrl(pack, "openpeon.json"))
       .then((response) => (response.ok ? (response.json() as Promise<PackManifest>) : null))
       .catch(() => null)
       .then((manifest) => {
@@ -54,7 +58,7 @@ function loadManifest(pack: string): Promise<PackManifest | null> {
         }
         for (const category of Object.values(manifest.categories)) {
           for (const sound of category?.sounds ?? []) {
-            audioFor(`/sounds/${pack}/${sound.file}`);
+            audioFor(packUrl(pack, sound.file));
           }
         }
         return manifest;
@@ -75,7 +79,7 @@ export async function playAttentionSound(kind: AttentionKindName): Promise<void>
   if (entry === undefined) {
     return;
   }
-  const audio = audioFor(`/sounds/${prefs.soundPack}/${entry.file}`);
+  const audio = audioFor(packUrl(prefs.soundPack, entry.file));
   try {
     audio.volume = prefs.volume / 100;
     audio.currentTime = 0;

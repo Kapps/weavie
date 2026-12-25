@@ -174,7 +174,7 @@ public sealed partial class SessionStore : JsonDocumentStore {
 	private static IEnumerable<string> WorktreesIn(IFileSystem fileSystem, string path) {
 		try {
 			return fileSystem.FileExists(path) ? ReadSnapshot(fileSystem, path).Items.Select(item => item.WorktreePath) : [];
-		} catch (JsonException) {
+		} catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) {
 			return [];
 		}
 	}

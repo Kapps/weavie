@@ -5,7 +5,7 @@ namespace Weavie.Mac;
 
 // Workspace opening shared by the welcome screen and the web File menu: open a new window, or focus the one
 // already showing that workspace.
-public sealed partial class AppDelegate : IWorkspaceApp<WorkspaceWindow> {
+internal sealed partial class AppDelegate : IWorkspaceApp<WorkspaceWindow> {
 	/// <summary>Shows the Open Folder picker; the chosen folder opens in a new window via <see cref="OpenOrFocus"/>.</summary>
 	internal void OpenFolderInteractive() {
 		var panel = NSOpenPanel.OpenPanel;
@@ -27,11 +27,12 @@ public sealed partial class AppDelegate : IWorkspaceApp<WorkspaceWindow> {
 		return window;
 	});
 
-	IEnumerable<WorkspaceWindow> IWorkspaceApp<WorkspaceWindow>.Workspaces => _windows;
+	// The macOS linker can't resolve an NSObject's explicit implementation of a generic interface, so these are public.
+	public IEnumerable<WorkspaceWindow> Workspaces => _windows;
 
-	void IWorkspaceApp<WorkspaceWindow>.RefreshHome() => _welcome?.RefreshRecents();
+	public void RefreshHome() => _welcome?.RefreshRecents();
 
-	void IWorkspaceApp<WorkspaceWindow>.Tell(string level, string message, string detail) {
+	public void Tell(string level, string message, string detail) {
 		if (Frontmost is { } front) {
 			front.Notify(level, $"{message}: {detail}");
 			return;
@@ -56,7 +57,7 @@ public sealed partial class AppDelegate : IWorkspaceApp<WorkspaceWindow> {
 
 	// Dismisses the welcome window once a workspace opens; the workspace window already exists, so this isn't the
 	// last window closing (the app keeps running).
-	void IWorkspaceApp<WorkspaceWindow>.CloseHome() {
+	public void CloseHome() {
 		_welcome?.Window.Close();
 		_welcome = null;
 	}

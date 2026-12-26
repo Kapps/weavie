@@ -11,6 +11,12 @@ const AgentPaneBody = lazy(() =>
   import("./AgentPaneBody").then((module) => ({ default: module.AgentPaneBody })),
 );
 
+/** Focuses the agent composer inside `root` without scrolling the conversation. */
+export const focusAgentComposer = (root: ParentNode | null): void =>
+  root
+    ?.querySelector<HTMLTextAreaElement>("[data-agent-composer] textarea")
+    ?.focus({ preventScroll: true });
+
 export function AgentPane(props: {
   inputProtocol: number;
   compact: boolean;
@@ -28,11 +34,7 @@ export function AgentPane(props: {
 
   const focusPromptIn = (surface: EventTarget | null): void => {
     props.onFocus();
-    if (surface instanceof HTMLElement) {
-      surface
-        .querySelector<HTMLTextAreaElement>("[data-agent-composer] textarea")
-        ?.focus({ preventScroll: true });
-    }
+    if (surface instanceof HTMLElement) focusAgentComposer(surface);
   };
 
   // WebKit reports a tap's click as pointerType "mouse" (bug 282988); only its pointerdown names the device.

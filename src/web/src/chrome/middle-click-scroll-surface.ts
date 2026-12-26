@@ -13,8 +13,8 @@ const registrations = new WeakMap<
   Element,
   { acceptsTarget: (target: Element) => boolean; surface: MiddleClickScrollSurface }
 >();
-const OWNS_MIDDLE_CLICK =
-  "a,input,textarea,select,[contenteditable]:not([contenteditable='false']),.xterm,[data-middle-click]";
+const TAKES_TEXT = "input,textarea,[contenteditable]:not([contenteditable='false']),.xterm";
+const OWNS_MIDDLE_CLICK = `a,select,[data-middle-click],${TAKES_TEXT}`;
 const SCROLLABLE = /^(auto|scroll|overlay)$/;
 
 /** Registers virtual scroll axes with their owning surface, independently of disposable descendants. */
@@ -32,6 +32,16 @@ export function registerMiddleClickScroll(
     if (surface.x) surface.x.live = false;
     if (surface.y) surface.y.live = false;
   };
+}
+
+/** Whether Linux may paste for this middle press: on a text field, a terminal, or an editor with autoscroll off. */
+export function takesMiddleClickPaste(press: MouseEvent, autoscroll: boolean): boolean {
+  // The composed path sees into shadow roots, where the press's own target stops at the host.
+  const [target] = press.composedPath();
+  return (
+    target instanceof Element &&
+    target.closest(autoscroll ? TAKES_TEXT : `${TAKES_TEXT},.monaco-editor`) !== null
+  );
 }
 
 /** Resolves the nearest owner per axis; unregistered editors and nested widgets keep their gestures. */

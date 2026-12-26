@@ -486,8 +486,10 @@ public sealed partial class HostCore {
 	private void Notify(ToastMessage toast) =>
 		_messages.Host.Feature("notifications").Publish("show", WireJson.Default.ToastMessage, toast);
 
-	private static void Notify(HostSession session, string level, string message) =>
-		session.Bus.Feature("notifications").Publish("show", WireJson.Default.ToastMessage, ToastMessage.Plain(level, message));
+	private static void Notify(HostSession session, string level, string message) => Notify(session, ToastMessage.Plain(level, message));
+
+	private static void Notify(HostSession session, ToastMessage toast) =>
+		session.Bus.Feature("notifications").Publish("show", WireJson.Default.ToastMessage, toast);
 
 	/// <summary>
 	/// As <see cref="Notify(string,string)"/>, with a dedupe <paramref name="key"/>: a later toast carrying the
@@ -583,16 +585,18 @@ public sealed partial class HostCore {
 		return execution;
 	}
 
-	private async Task<CommandResult> InvokeWebCommandAsync(
+	/// <summary>Runs a web command in the page showing its session; <paramref name="unshown"/> is the error when none is.</summary>
+	private static async Task<CommandResult> InvokeWebCommandAsync(
 		HostSession session,
 		string id,
 		string? argsJson,
+		string unshown,
 		CancellationToken ct) {
-		var result = await session.View.Feature("commands").RequestAsync(
+		var result = await session.View.Feature("commands").TryRequestAsync(
 			"run", WireJson.Default.CommandRequest, WireJson.Default.CommandWireResult,
 			CommandRequest.Of(id, argsJson),
 			ct).ConfigureAwait(false);
-		return FromWireResult(result);
+		return result is null ? CommandResult.Failure(unshown) : FromWireResult(result);
 	}
 
 	/// <summary>The vsix picker for the install-from-file theme command, or <c>null</c> when the host has no native dialogs.</summary>

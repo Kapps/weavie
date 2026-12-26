@@ -16,6 +16,11 @@ public sealed partial class HostSession {
 		})
 		|| Agent.WithPlanFile(providerId, conversationId, threadId, turnId, itemId, path => PublishEditorFileOpen(path, default, preview: false, rendered: false, scratch: false, EditorOpenIntent.Navigation));
 
+	/// <summary>Reveals the newest plan the main conversation completed or asked to have reviewed; false when there is none.</summary>
+	internal bool OpenNewestAgentPlan() =>
+		Agent.NewestPlan(_agentProviderId) is { } plan
+		&& OpenAgentPlan(plan.ProviderId, plan.ConversationId, plan.ThreadId!, plan.TurnId!, plan.ItemId!);
+
 	private void UpdateAgentPlans(AgentPlansSnapshot plans, bool autoOpen) {
 		var documents = plans.Documents.ToDictionary(AgentPlanProtocol.Path, StringComparer.Ordinal);
 		foreach (var tab in EditorSession.Open.Where(tab => tab.Kind == "plan")) {

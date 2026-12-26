@@ -186,8 +186,9 @@ Two Core types, mirroring the `SettingsRegistry` (catalog) / `SettingsStore` (be
 - **`CommandDispatcher`** — routes an invocation to its handler:
   - For a `Core` command, looks up a registered `Func<JsonElement?, CancellationToken, Task<CommandResult>>`
     in its handler map and awaits it.
-  - For a `Web` command, requests `commands.run` through its session's attached view and awaits the
-    correlated response, so the caller (MCP / palette-over-MCP) hears the real outcome.
+  - For a `Web` command run by an agent, runs its model handler if it has one (see [Dispatch flows](#dispatch-flows)).
+    Any other run requests `commands.run` through its session's attached view and awaits the correlated response, so
+    the caller hears the real outcome.
   - Admits independent execution lanes concurrently and preserves FIFO within one lane for every trigger,
     including MCP and keybindings.
 
@@ -219,6 +220,7 @@ flowchart TD
     subgraph Core
       D["CommandDispatcher"]
       CR["core handler map"]
+      MR["model handler map"]
     end
     MCP["Claude: runCommand"]
 
@@ -228,7 +230,9 @@ flowchart TD
     P -->|"runsIn=core: session commands.invoke"| D
     MCP --> D
     D -->|"runsIn=core"| CR
-    D -->|"runsIn=web: bound-view commands.run request"| WR
+    D -->|"runsIn=web, model handler"| MR
+    D -->|"runsIn=web, no model handler: bound-view commands.run request"| WR
+    MR -->|"needs the page: bound-view commands.run request"| WR
 ```
 
 1. **Keybinding/palette → Web command** — web resolves the id, runs the local handler directly.
@@ -236,9 +240,12 @@ flowchart TD
 2. **Keybinding/palette → Core command** — web requests `commands.invoke {id, args}` on the selected
    session bus; that owning session calls `CommandDispatcher.InvokeAsync`.
 3. **MCP → Core command** — `runCommand` tool → `InvokeAsync` → core handler. All in Core.
-4. **MCP → Web command** — `runCommand` → `InvokeAsync` sees `RunsIn=Web` → requests
-   `commands.run {id, args}` through that session's attached view → the web runs the handler with
-   the same `ClientSession` owner → `InvokeAsync` returns the correlated outcome to Claude.
+4. **MCP → Web command** — an agent's session is often off screen, so a command that opens a diff or a tab
+   has a **model handler** (`RegisterModelHandler`, `HostCore.ModelCommands.cs`): the host opens it in the agent's
+   session, and it is there when the user switches to it. A page showing the session brings up a review, or a file of
+   it, unless the user has changed tabs or opened the palette or a dialog since. Any other web command, and a run that
+   needs the page (a prompt, the focused card), is requested as `commands.run {id, args}` from the page showing that
+   session. When none is, the agent gets an error saying what to pass or do instead.
 
 `when` is evaluated **only** for interactive availability — keybinding activation, palette visibility, and
 menu enablement — never for programmatic invocation (MCP / `commands.invoke`). This matches VS Code:

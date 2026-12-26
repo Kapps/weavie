@@ -103,6 +103,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const sentEntry = (): unknown => {
+  const sent = bridgeState.posted.filter((message) => message.name === "sessionChanged").at(-1);
+  return (sent?.payload.session as { open: unknown[] }).open[0];
+};
+
 describe("openTab", () => {
   it("an open that keeps the user in place leaves their preview tab and adds beside it", () => {
     seed([], null);
@@ -139,6 +144,26 @@ describe("openTab", () => {
     expect(store.activateTabFor(seeded(), "/guide.md")?.placement).toEqual({
       viewState: { scroll: 9 },
     });
+  });
+
+  it("a target set while an open tab is off screen wins over its older place until it is shown", () => {
+    const older = { scroll: 9 };
+    seed([{ path: "/a.ts", viewState: older }], "/a.ts");
+    store.openTabFor(seeded(), "/a.ts", { line: 150 });
+    // Leaving before the tab is shown reports the state it already had.
+    store.captureViewStateFor(seeded(), "/a.ts", older);
+    expect(store.activateTabFor(seeded(), "/a.ts")?.placement).toEqual({ line: 150 });
+    vi.advanceTimersByTime(300);
+    expect(sentEntry()).toMatchObject({ viewState: older, target: { line: 150 } });
+
+    store.captureViewStateFor(seeded(), "/a.ts", { scroll: 20 });
+    vi.advanceTimersByTime(300);
+    expect(sentEntry()).toEqual({ path: "/a.ts", viewState: { scroll: 20 } });
+  });
+
+  it("a restored tab opens at the target it was saved with", () => {
+    seed([{ path: "/a.ts", viewState: null, target: { line: 150 } }], "/a.ts");
+    expect(store.activateTabFor(seeded(), "/a.ts")?.placement).toEqual({ line: 150 });
   });
 
   it("promotes a preview tab to persistent on a non-preview open", () => {

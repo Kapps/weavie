@@ -111,8 +111,9 @@ public sealed partial class HostCore {
 		if (session.Changes.BeginRelist(review) is not { } request) return;
 		try {
 			// The snapshot's listing state was observed before its merge-base was read, so a HEAD move since voids both.
-			if (await ListReviewAsync(session, review with { MergeBase = mergeBase }, request, head.Listing, ct).ConfigureAwait(false)
-				== Listed.HeadMoved) session.ReviewHead.RefreshNow();
+			var listed = await ListReviewAsync(session, review with { MergeBase = mergeBase }, request, head.Listing, ct).ConfigureAwait(false);
+			if (listed.Refusal is { } refusal) Notify(session, refusal);
+			if (listed.Outcome == Listed.HeadMoved) session.ReviewHead.RefreshNow();
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
 			Notify(session, "warn", $"Couldn't refresh the review {review.Label}: {ex.Message}");
 		} finally {

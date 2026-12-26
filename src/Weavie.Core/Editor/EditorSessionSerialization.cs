@@ -51,7 +51,7 @@ public static partial class EditorSessionSerialization {
 			}
 
 			surviving.Add(entry.Path);
-			open.Add(new EditorRestoreEntry(entry.Path, entry.Kind, entry.ViewState, entry.Preview, entry.Pinned, entry.Scratch));
+			open.Add(new EditorRestoreEntry(entry.Path, entry.Kind, entry.ViewState, entry.Target, entry.Preview, entry.Pinned, entry.Scratch));
 		}
 
 		string? active = session.Active is { } path && surviving.Contains(path) ? path : null;
@@ -81,6 +81,7 @@ public static partial class EditorSessionSerialization {
 		string Path,
 		string? Kind,
 		JsonElement? ViewState,
+		[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FileOpenTarget? Target,
 		bool Preview,
 		bool Pinned,
 		bool Scratch);

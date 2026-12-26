@@ -30,6 +30,24 @@ public sealed class EditorSessionSerializationTests {
 		Assert.False(entry.TryGetProperty("content", out _));
 	}
 
+	[Theory]
+	[InlineData("""{"line":150}""")]
+	[InlineData("""{"line":150,"column":7}""")]
+	[InlineData("""{"fragment":"setup"}""")]
+	public void ATabsTarget_SurvivesAPageSnapshotTheDiskAndARestore(string target) {
+		var fs = new InMemoryFileSystem();
+		fs.WriteAllText("/root/file.md", "x");
+		string snapshot = $$"""{"active":null,"open":[{"path":"/root/file.md","viewState":null,"target":{{target}}}]}""";
+		Assert.True(EditorSessionSerialization.TryDeserialize(snapshot, out var reported, out _));
+		Assert.True(EditorSessionSerialization.TryDeserialize(EditorSessionSerialization.Serialize(reported!), out var loaded, out _));
+
+		using var message = JsonDocument.Parse(EditorSessionSerialization.BuildRestoreJson(loaded!, 7, fs, _ => { }));
+
+		var restored = Assert.Single(message.RootElement.GetProperty("session").GetProperty("open").EnumerateArray()).GetProperty("target");
+		using var expected = JsonDocument.Parse(target);
+		Assert.True(JsonElement.DeepEquals(expected.RootElement, restored), restored.GetRawText());
+	}
+
 	[Fact]
 	public void BuildRestoreJson_DropsMissingFilesAndKeepsOnesOutsideTheWorktree() {
 		var fs = new InMemoryFileSystem();

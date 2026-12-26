@@ -2,9 +2,10 @@
 
 **Status:** implemented.
 
-Each workspace session owns its open tabs, active tab, and per-file view state. `HostSession` keeps
-the authoritative in-memory snapshot, and the matching web `ClientSession` keeps its exact rendered
-copy. The web may reuse one Monaco editor widget, but it never reuses ownership: selection only binds
+Each workspace session owns its open tabs, active tab, and per-file view state. A tab opened at a line or
+heading also holds that `target` until a page shows it there, so the place survives a session that is off
+screen or has no window connected. `HostSession` keeps the authoritative in-memory snapshot, and the
+matching web `ClientSession` keeps its exact rendered copy. The web may reuse one Monaco editor widget, but it never reuses ownership: selection only binds
 that widget to one `OwnedEditorSession`.
 
 This follows the [session-owned message bus](session-message-bus.md) contract.
@@ -47,7 +48,7 @@ Both messages use the owning session bus:
 | Direction | Feature/name | Payload | Meaning |
 | --- | --- | --- | --- |
 | host → web | `editor.restore` | `{session:{active,open}}` | Full authoritative state during `lifecycle.sync` |
-| host → web | `editor.openFile`, `openOverlay`, `closeTab` | operation | Host mutation already recorded in the authoritative state |
+| host → web | `editor.openFile`, `openOverlay`, `openReview`, `openReviewFile`, `closeTab` | operation | Host mutation already recorded in the authoritative state |
 | web → host | `editor.sessionChanged` | `{session:{active,open}}` | Debounced user-driven state update |
 | host → attached view → host | `editor.flush` | request / `{session}` response | Save dirty models and return the exact final snapshot before teardown |
 

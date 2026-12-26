@@ -137,6 +137,12 @@ export interface EditorControllerDeps {
  */
 type EditorOpenIntent = "navigation" | "reveal" | "restore" | "background";
 
+/** Where the review tab opens: a line of one of its files, or a scroll offset. */
+interface ReviewPlacement {
+  location: TextLocation | null;
+  scrollTop: number;
+}
+
 interface DiffProposal {
   id: string;
   path: string;
@@ -216,6 +222,11 @@ export interface EditorController {
   openReview(session: ClientSession, path: string | undefined, line: number | undefined): boolean;
   /** Open the review at its session overview, with no file selected. */
   showReviewOverview(session: ClientSession): boolean;
+  /**
+   * Whether the user left `from`, the tab active when a review was asked for, or is choosing something in the omnibar
+   * or a dialog: their own navigation is newer, so it wins over showing the review.
+   */
+  userMovedOn(session: ClientSession, from: string | null): boolean;
   /** The active file's current working-copy text (reactive), for the Preview overlay; "" when none. */
   activeContent(): string;
   /** Whether an inline openDiff review is showing (reactive), so Preview suspends rather than hiding it. */
@@ -872,9 +883,13 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       showUnifiedReview(session, { location: { path: file.path, line }, scrollTop: 0 });
       return;
     }
-    navigation.depart(session);
-    showForReview(session, file.path);
-    openFileFor(session, file.path, line, true, false, "navigation");
+    showReviewFile(session, file.path, line);
+  };
+
+  const showReviewFile = (session: ClientSession, path: string, line: number): void => {
+    if (isSelected(session)) navigation.depart(session);
+    showForReview(session, path);
+    openFileFor(session, path, line, true, false, "navigation");
   };
 
   const reviewFileView = (
@@ -888,13 +903,43 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   // Without a view state the review opens where it was.
   const showUnifiedReview = (
     session: ClientSession,
-    viewState: { location: TextLocation | null; scrollTop: number } | null,
+    viewState: ReviewPlacement | null,
   ): boolean => {
     if (!activateDestinationFor(session, "navigation")) return false;
     const result = openTabFor(session, REVIEW_TAB_KEY, { kind: "review" });
     if (viewState !== null) result.placement = { viewState };
     presentTab(session, result);
     return true;
+  };
+
+  const choosing = (): boolean => !evaluateWhen("!omnibarOpen && !modalOpen");
+  const userMovedOn = (session: ClientSession, from: string | null): boolean =>
+    activePathFor(session) !== from || choosing();
+
+  // The tab active when the agent asked for a review, until that review opens.
+  const reviewAskedFrom = new WeakMap<ClientSession, string | null>();
+
+  // The host opened the review for the agent: it waits in a session off screen, or beside what the user went to.
+  const receiveReview = (session: ClientSession, viewState: ReviewPlacement | null): void => {
+    const from = reviewAskedFrom.get(session);
+    reviewAskedFrom.delete(session);
+    const viewed = isSelected(session);
+    if (viewed && !userMovedOn(session, from === undefined ? activePathFor(session) : from)) {
+      showUnifiedReview(session, viewState);
+      return;
+    }
+    openTabFor(session, REVIEW_TAB_KEY, { kind: "review", activate: !viewed });
+    if (viewState !== null) captureViewStateFor(session, REVIEW_TAB_KEY, viewState);
+  };
+
+  // As receiveReview, for one changed file.
+  const receiveReviewFile = (session: ClientSession, path: string, line: number): void => {
+    if (!isSelected(session) || !choosing()) {
+      showReviewFile(session, path, line);
+      return;
+    }
+    showForReview(session, path);
+    openTabFor(session, path, { line, preview: true, activate: false });
   };
 
   const openReview = (
@@ -1471,6 +1516,19 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         "openOverlay",
         ({ path, kind, intent }) => openOverlayTab(session, kind, path, intent),
       ),
+      editor.on("reviewAsked", () => {
+        reviewAskedFrom.set(session, activePathFor(session));
+      }),
+      onHostEditorEdit<{ viewState: ReviewPlacement | null }>(
+        session,
+        "openReview",
+        ({ viewState }) => receiveReview(session, viewState),
+      ),
+      onHostEditorEdit<{ path: string; line: number }>(
+        session,
+        "openReviewFile",
+        ({ path, line }) => receiveReviewFile(session, path, line),
+      ),
       editor.on<DiffProposal>("showDiff", (message) => showProposal(session, message)),
       editor.on<{ proposals: DiffProposal[] }>("diffSnapshot", ({ proposals }) =>
         replaceProposals(session, proposals),
@@ -1674,6 +1732,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     flushSession: (session) => host?.flushSession(session) ?? Promise.resolve(),
     afterFlush,
     openReview,
+    userMovedOn,
     // The overview is the activation's own placement, so no restore of a saved place lands after it.
     showReviewOverview: (session) =>
       isSelected(session) && showUnifiedReview(session, { location: null, scrollTop: 0 }),

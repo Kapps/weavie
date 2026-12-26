@@ -96,9 +96,9 @@ public sealed partial class HostCore {
 			"text", MessageActivity.ActionFailed("Loading a review baseline"), WireJson.Default.ReviewTextRequest, WireJson.Default.ReviewTextResult,
 			(message, _) => Task.FromResult(new ReviewTextResult(session.Changes.ReviewText(message.Path, message.Revision))));
 		review.Handle("diffAgainst", MessageActivity.ActionFailed("Changing the diff base"), WireJson.Default.DiffAgainstMessage, WireJson.Default.ReviewOpened, (message, ct) =>
-			ChooseDiffAgainstFromWebAsync(session, message.Reference, ct));
+			AnswerDiffAsync(session, () => ChooseDiffAgainstAsync(session, message.Reference, ct)));
 		review.Handle("diffAgainstBase", MessageActivity.ActionFailed("Reviewing the branch"), WireJson.Default.EmptyPayload, WireJson.Default.ReviewOpened, (_, ct) =>
-			DiffAgainstBaseFromWebAsync(session, ct));
+			AnswerDiffAsync(session, () => DiffAgainstBaseAsync(session, ct)));
 
 		session.Bus.Feature("revise").Handle("start", MessageActivity.ActionFailed("Starting a revision"), WireJson.Default.ReviseStartMessage, (message, _) => {
 			StartRevise(session, message);

@@ -85,7 +85,8 @@ public sealed partial class HostCore {
 		InvokeForSessionAsync(() => {
 			// Files that joined may have taken a git review past its limit.
 			if (session.Changes.Review is { } review && session.Changes.TurnChanges().Count is > MaxReviewFiles and int files) {
-				RefuseOversizedReviewOnUi(session, review, files);
+				CloseOversizedReviewOnUi(session, review);
+				Notify(session, "warn", OversizedReviewNotice(review, files));
 				return;
 			}
 

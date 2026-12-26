@@ -159,6 +159,27 @@ public sealed class CommandTests {
 	}
 
 	[Fact]
+	public async Task ModelHandler_TakesTheModelsRunsOfAWebCommand_AndTheUsersStayInTheirPage() {
+		var dispatcher = new CommandDispatcher(RegistryWith(Web("weavie.a"), Core("weavie.b"))) {
+			WebInvoker = (_, _, _) => Task.FromResult(CommandResult.Success("page")),
+		};
+		async Task<string?> ModelRunAsync() {
+			var execution = await dispatcher.PrepareModelInvocationAsync("weavie.a", "{}", CancellationToken.None);
+			await execution.CompleteAsync(CancellationToken.None);
+			return execution.Result.Message;
+		}
+
+		using (dispatcher.RegisterModelHandler("weavie.a", (args, _) => Task.FromResult(CommandResult.Success($"host:{args}")))) {
+			Assert.Equal("host:{}", await ModelRunAsync());
+			Assert.Equal("page", (await dispatcher.InvokeAsync("weavie.a", "{}", CancellationToken.None)).Message);
+		}
+
+		Assert.Equal("page", await ModelRunAsync());
+		Assert.Throws<InvalidOperationException>(() =>
+			dispatcher.RegisterModelHandler("weavie.b", (_, _) => Task.FromResult(CommandResult.Success())));
+	}
+
+	[Fact]
 	public async Task ExecutionLanesOrderRelatedCommandsWithoutBlockingAnotherDomain() {
 		var registry = CoreCommands.CreateRegistry();
 		var dispatcher = new CommandDispatcher(registry);

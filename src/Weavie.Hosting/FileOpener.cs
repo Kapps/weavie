@@ -165,10 +165,4 @@ public sealed class FileOpener : IAsyncDisposable {
 	public ValueTask DisposeAsync() => _background.DisposeAsync();
 }
 
-/// <summary>A position within an opened file. The editor resolves a fragment against its live document.</summary>
-public readonly record struct FileOpenTarget(int? Line, string? Fragment) {
-	/// <summary>The one-based source line for a numeric reveal.</summary>
-	public int? Line { get; } = Line is { } value ? Math.Max(1, value) : null;
-}
-
 internal sealed record OmnibarFocus(string Query, int? Line, string? Fragment);

@@ -34,14 +34,12 @@ export function registerMiddleClickScroll(
   };
 }
 
-/** Whether Linux may paste for this middle press: on a text field, a terminal, or an editor with autoscroll off. */
-export function takesMiddleClickPaste(press: MouseEvent, autoscroll: boolean): boolean {
+/** The text a middle press landed on, for Linux to paste into: a field, a terminal, or an editor with autoscroll off. */
+export function middleClickPasteTarget(press: MouseEvent, autoscroll: boolean): Element | null {
   // The composed path sees into shadow roots, where the press's own target stops at the host.
   const [target] = press.composedPath();
-  return (
-    target instanceof Element &&
-    target.closest(autoscroll ? TAKES_TEXT : `${TAKES_TEXT},.monaco-editor`) !== null
-  );
+  if (!(target instanceof Element)) return null;
+  return target.closest(autoscroll ? TAKES_TEXT : `${TAKES_TEXT},.monaco-editor`);
 }
 
 /** Resolves the nearest owner per axis; unregistered editors and nested widgets keep their gestures. */

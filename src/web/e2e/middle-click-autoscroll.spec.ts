@@ -297,6 +297,107 @@ test.describe("Linux editor middle click", () => {
       await host.close();
     }
   });
+
+  // Linux pastes the primary selection when the middle button comes up, into whatever has focus by then. Headless
+  // Chromium has no selection to paste but still fires the event, so the event is what these presses are judged by.
+  test("only a middle press on text pastes", async ({ page }) => {
+    test.skip(process.platform !== "linux", "Only Linux pastes on a middle click.");
+    const session = mockSession("middle-paste", "middle-paste", "acp");
+    session.shellTerminals = ["shell-a", "shell-b"];
+    const host = await MockHost.start({ distDir, sessions: [session] });
+    const pastes = () =>
+      page.evaluate(() => (window as unknown as { __pastes: string[] }).__pastes.splice(0));
+
+    try {
+      await page.addInitScript(() => {
+        const log: string[] = [];
+        (window as unknown as { __pastes: string[] }).__pastes = log;
+        window.addEventListener("paste", (event) => log.push((event.target as Element).className), {
+          capture: true,
+        });
+      });
+      for (const path of ["/kept.ts", "/closed.ts", "/open.ts"]) {
+        host.files.set(path, "export const value = 1;\n");
+      }
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      for (const path of host.files.keys()) {
+        host.publishSession(session.address, "editor", "openFile", {
+          path,
+          line: 1,
+          preview: false,
+          scratch: false,
+        });
+      }
+      const editor = page.locator(".monaco-editor").first();
+      await expect
+        .poll(() => page.evaluate(() => window.__WEAVIE_EDITOR__?.getModel()?.uri.path))
+        .toMatch(/\/open\.ts$/);
+
+      // Closing a tab leaves the keyboard in the open file, which must not take the paste.
+      await page.evaluate(() => window.__WEAVIE_EDITOR__?.focus());
+      const closed = page.locator(".editor-tab", { hasText: "closed.ts" });
+      await closed.locator(".editor-tab-main").click({ button: "middle" });
+      await expect(closed).toHaveCount(0);
+      expect(await pastes()).toEqual([]);
+
+      // Closing the open file's tab takes the tab out from under the pointer before the button comes up.
+      const open = page.locator(".editor-tab", { hasText: "open.ts" });
+      await open.locator(".editor-tab-main").hover();
+      await page.mouse.down({ button: "middle" });
+      await expect(open).toHaveCount(0);
+      await page.mouse.up({ button: "middle" });
+      expect(await pastes()).toEqual([]);
+
+      const terminal = page.locator('.terminal-surface[data-kind="terminal:shell"]');
+      await terminal.locator(".xterm-helper-textarea").first().focus();
+      await terminal.locator(".shell-tab-main").last().click({ button: "middle" });
+      expect(await pastes()).toEqual([]);
+
+      // Over the editor a middle press autoscrolls.
+      const origin = await paneOrigin(editor);
+      await page.mouse.click(origin.x, origin.y, { button: "middle" });
+      await page.keyboard.press("Escape");
+      expect(await pastes()).toEqual([]);
+
+      // Monaco cancels a press on its Replace box, so focus stays in the editor and the paste would miss the box.
+      await page.evaluate(() =>
+        window.__WEAVIE_EDITOR__?.trigger("test", "editor.action.startFindReplaceAction", null),
+      );
+      const replace = editor.locator(".find-widget .replace-part textarea");
+      await replace.click();
+      await expect(replace).toBeFocused();
+      await page.evaluate(() => window.__WEAVIE_EDITOR__?.focus());
+      await replace.click({ button: "middle" });
+      expect(await pastes()).toEqual([]);
+      await replace.click();
+      await expect(replace).toBeFocused();
+      await replace.click({ button: "middle" });
+      expect(await pastes()).toHaveLength(1);
+
+      // Text fields and terminals keep the paste.
+      await page.locator(".agent-surface textarea").first().click({ button: "middle" });
+      expect(await pastes()).toHaveLength(1);
+      await terminal.locator(".xterm-screen").first().click({ button: "middle" });
+      expect(await pastes()).toHaveLength(1);
+
+      // With autoscroll off the editor takes the paste too.
+      host.publishHost(
+        "settings",
+        "editorOptions",
+        mockEditorOptions({ middleClickAutoscroll: false }),
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.__WEAVIE_EDITOR__?.getRawOptions().selectionClipboard),
+        )
+        .toBe(true);
+      await page.mouse.click(origin.x, origin.y, { button: "middle" });
+      expect(await pastes()).toHaveLength(1);
+    } finally {
+      await host.close();
+    }
+  });
 });
 
 // The tab strip claims the middle button for close (`data-middle-click`). The app-level gesture sees the press
@@ -351,90 +452,6 @@ test("middle-clicking an editor tab closes it instead of starting an autoscroll"
       .toBe(true);
     await expect(page.locator(".middle-click-autoscroll-origin")).toHaveCount(0);
     await expect(page.locator(".middle-click-autoscrolling")).toHaveCount(0);
-  } finally {
-    await host.close();
-  }
-});
-
-// Linux pastes the primary selection when the middle button comes up, into whatever has focus by then. Headless
-// Chromium has no selection to paste but still fires the event, so the event is what these presses are judged by.
-test("only a middle press on text pastes", async ({ page }) => {
-  test.skip(process.platform !== "linux", "Only Linux pastes on a middle click.");
-  const session = mockSession("middle-paste", "middle-paste", "acp");
-  session.shellTerminals = ["shell-a", "shell-b"];
-  const host = await MockHost.start({ distDir, sessions: [session] });
-  const pastes = () =>
-    page.evaluate(() => (window as unknown as { __pastes: string[] }).__pastes.splice(0));
-
-  try {
-    await page.addInitScript(() => {
-      const log: string[] = [];
-      (window as unknown as { __pastes: string[] }).__pastes = log;
-      window.addEventListener("paste", (event) => log.push((event.target as Element).className), {
-        capture: true,
-      });
-    });
-    for (const path of ["/kept.ts", "/closed.ts", "/open.ts"]) {
-      host.files.set(path, "export const value = 1;\n");
-    }
-    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
-    await host.waitUntilConnected();
-    for (const path of host.files.keys()) {
-      host.publishSession(session.address, "editor", "openFile", {
-        path,
-        line: 1,
-        preview: false,
-        scratch: false,
-      });
-    }
-    const editor = page.locator(".monaco-editor").first();
-    await expect
-      .poll(() => page.evaluate(() => window.__WEAVIE_EDITOR__?.getModel()?.uri.path))
-      .toMatch(/\/open\.ts$/);
-
-    // Closing a tab leaves the keyboard in the open file, which must not take the paste.
-    await page.evaluate(() => window.__WEAVIE_EDITOR__?.focus());
-    const closed = page.locator(".editor-tab", { hasText: "closed.ts" });
-    await closed.locator(".editor-tab-main").click({ button: "middle" });
-    await expect(closed).toHaveCount(0);
-    expect(await pastes()).toEqual([]);
-
-    // Closing the open file's tab takes the tab out from under the pointer before the button comes up.
-    const open = page.locator(".editor-tab", { hasText: "open.ts" });
-    await open.locator(".editor-tab-main").hover();
-    await page.mouse.down({ button: "middle" });
-    await expect(open).toHaveCount(0);
-    await page.mouse.up({ button: "middle" });
-    expect(await pastes()).toEqual([]);
-
-    const terminal = page.locator('.terminal-surface[data-kind="terminal:shell"]');
-    await terminal.locator(".xterm-helper-textarea").first().focus();
-    await terminal.locator(".shell-tab-main").last().click({ button: "middle" });
-    expect(await pastes()).toEqual([]);
-
-    // Over the editor a middle press autoscrolls.
-    const origin = await paneOrigin(editor);
-    await page.mouse.click(origin.x, origin.y, { button: "middle" });
-    await page.keyboard.press("Escape");
-    expect(await pastes()).toEqual([]);
-
-    // Text fields and terminals keep the paste.
-    await page.locator(".agent-surface textarea").first().click({ button: "middle" });
-    expect(await pastes()).toHaveLength(1);
-    await terminal.locator(".xterm-screen").first().click({ button: "middle" });
-    expect(await pastes()).toHaveLength(1);
-
-    // With autoscroll off the editor takes the paste too.
-    host.publishHost(
-      "settings",
-      "editorOptions",
-      mockEditorOptions({ middleClickAutoscroll: false }),
-    );
-    await expect
-      .poll(() => page.evaluate(() => window.__WEAVIE_EDITOR__?.getRawOptions().selectionClipboard))
-      .toBe(true);
-    await page.mouse.click(origin.x, origin.y, { button: "middle" });
-    expect(await pastes()).toHaveLength(1);
   } finally {
     await host.close();
   }

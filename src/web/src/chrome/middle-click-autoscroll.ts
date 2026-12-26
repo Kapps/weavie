@@ -4,8 +4,8 @@
 import { currentEditorOptions } from "../editor-options";
 import {
   type MiddleClickScrollSurface,
+  middleClickPasteTarget,
   middleClickSurfaceAt,
-  takesMiddleClickPaste,
 } from "./middle-click-scroll-surface";
 
 // Pointer travel that scrolls at zero speed, so a press without a deliberate drag holds still.
@@ -30,7 +30,7 @@ export function installMiddleClickAutoscroll(): () => void {
   let movedWhileHeld = false;
   let held: AbortController | null = null;
   let marker: HTMLElement | null = null;
-  let pasteAllowed = true;
+  let pasteTarget: Element | null = null;
   const stop = (): void => {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -92,7 +92,7 @@ export function installMiddleClickAutoscroll(): () => void {
   const onMouseDown = (event: MouseEvent): void => {
     const enabled = currentEditorOptions().middleClickAutoscroll;
     if (event.button === 1) {
-      pasteAllowed = surface === null && takesMiddleClickPaste(event, enabled);
+      pasteTarget = surface === null ? middleClickPasteTarget(event, enabled) : null;
     }
     if (surface !== null) {
       consume(event);
@@ -167,9 +167,9 @@ export function installMiddleClickAutoscroll(): () => void {
     }
     stop();
   };
-  // Linux pastes on the release, into whatever has focus by then, so the press decides whether it may.
+  // Linux pastes on the release, into whatever has focus by then: allowed only when that is the text pressed on.
   const guardPaste = (event: MouseEvent): void => {
-    if (event.button === 1 && !pasteAllowed) event.preventDefault();
+    if (event.button === 1 && !pasteTarget?.matches(":focus-within")) event.preventDefault();
   };
   const controller = new AbortController();
   const options = { capture: true, signal: controller.signal };

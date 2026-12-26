@@ -2,7 +2,11 @@
 // Unregistered Monaco editors keep their own scrollOnMiddleClick contribution.
 
 import { currentEditorOptions } from "../editor-options";
-import { type MiddleClickScrollSurface, middleClickSurfaceAt } from "./middle-click-scroll-surface";
+import {
+  type MiddleClickScrollSurface,
+  middleClickPasteTarget,
+  middleClickSurfaceAt,
+} from "./middle-click-scroll-surface";
 
 // Pointer travel that scrolls at zero speed, so a press without a deliberate drag holds still.
 const DEAD_ZONE = 5;
@@ -15,7 +19,7 @@ export function isAutoscrolling(element: Element): boolean {
   return surface?.y?.element === element || surface?.x?.element === element;
 }
 
-/** Installs the app-wide middle-click autoscroll; returns a teardown. */
+/** Installs the app-wide middle-button gestures, autoscroll and Linux's paste; returns a teardown. */
 export function installMiddleClickAutoscroll(): () => void {
   let frame = 0;
   let lastFrame = 0;
@@ -26,6 +30,7 @@ export function installMiddleClickAutoscroll(): () => void {
   let movedWhileHeld = false;
   let held: AbortController | null = null;
   let marker: HTMLElement | null = null;
+  let pasteTarget: Element | null = null;
   const stop = (): void => {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -85,6 +90,10 @@ export function installMiddleClickAutoscroll(): () => void {
     window.addEventListener("mousedown", () => swallow.abort(), options);
   };
   const onMouseDown = (event: MouseEvent): void => {
+    const enabled = currentEditorOptions().middleClickAutoscroll;
+    if (event.button === 1) {
+      pasteTarget = surface === null ? middleClickPasteTarget(event, enabled) : null;
+    }
     if (surface !== null) {
       consume(event);
       stop();
@@ -102,7 +111,6 @@ export function installMiddleClickAutoscroll(): () => void {
     ) {
       return;
     }
-    const enabled = currentEditorOptions().middleClickAutoscroll;
     // Disabled editor autoscroll gives Monaco its normal selection/PRIMARY-paste gesture back.
     if (!enabled && target.closest(".monaco-editor")) return;
     const found = middleClickSurfaceAt(target);
@@ -159,11 +167,14 @@ export function installMiddleClickAutoscroll(): () => void {
     }
     stop();
   };
+  // Linux pastes on the release, into whatever has focus by then: allowed only when that is the text pressed on.
+  const guardPaste = (event: MouseEvent): void => {
+    if (event.button === 1 && !pasteTarget?.matches(":focus-within")) event.preventDefault();
+  };
   const controller = new AbortController();
-  document.addEventListener("mousedown", onMouseDown, {
-    capture: true,
-    signal: controller.signal,
-  });
+  const options = { capture: true, signal: controller.signal };
+  document.addEventListener("mousedown", onMouseDown, options);
+  document.addEventListener("mouseup", guardPaste, options);
   return () => {
     controller.abort();
     stop();

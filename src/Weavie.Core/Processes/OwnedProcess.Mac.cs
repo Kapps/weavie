@@ -13,7 +13,7 @@ public sealed partial class OwnedProcess {
 		using var envp = new NativeUtf8Array(EnvironmentBlock(info));
 		int rc = weavie_process_spawn(info.FileName, argv.Pointer, envp.Pointer, info.WorkingDirectory,
 			out int input, out int output, out int error, out int pid);
-		if (rc != 0) throw new Win32Exception(-rc, $"Could not start '{info.FileName}' (errno {-rc}).");
+		if (rc != 0) throw new Win32Exception(-rc, $"Could not start '{info.FileName}': {Marshal.GetPInvokeErrorMessage(-rc)}.");
 		return new OwnedProcess(pid, input, output, error, info, group);
 	}
 

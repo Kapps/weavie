@@ -1019,8 +1019,6 @@ export default function App(): JSX.Element {
       );
   };
 
-  // A new review's overview shows only if the user stayed on the same file and isn't choosing something in the
-  // omnibar or a dialog: their own navigation while the diff computed is newer, so it wins.
   const diffAgainst = (session: ClientSession, reference: string): void =>
     openDiff(session, "diffAgainst", { reference });
   // A session holds one review; starting one replaces it with git's answer.
@@ -1035,12 +1033,7 @@ export default function App(): JSX.Element {
       .feature("review")
       .request<Answer, object>(kind, payload)
       .then(({ outcome }) => {
-        if (
-          outcome === "none" ||
-          activePathFor(session) !== activeAtRequest ||
-          !evaluateWhen("!omnibarOpen && !modalOpen")
-        )
-          return;
+        if (outcome === "none" || editor.userMovedOn(session, activeAtRequest)) return;
         // A new review opens on the session overview.
         if (outcome === "opened") editor.showReviewOverview(session);
         else editor.openReview(session, undefined, undefined);

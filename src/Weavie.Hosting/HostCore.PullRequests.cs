@@ -144,7 +144,7 @@ public sealed partial class HostCore {
 			// The local copy of the base branch may not exist yet, so unlike a local diff this waits for its fetch.
 			var fetched = await FetchReviewBaseAsync(session, target, new RemoteBranch("origin", baseRef), ct).ConfigureAwait(false);
 			// The page activates this PR's session as this request's answer, landing on its overview.
-			await StartReviewAsync(session, async token => {
+			var listed = await StartReviewAsync(session, async token => {
 				if (await git.MergeBaseAsync(worktree, target, headRef, token).ConfigureAwait(false) is { } mergeBase) {
 					return new ReviewContext(number, $"PR #{number}", mergeBase, repo, worktree, target, headRef);
 				}
@@ -153,6 +153,7 @@ public sealed partial class HostCore {
 					+ (fetched.Error ?? "its head shares no history with it");
 				return null;
 			}, ct).ConfigureAwait(false);
+			if (listed.Refusal is { } refusal) Notify(session, refusal);
 			return failure;
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
 			return $"Opened PR #{number}, but couldn't compute its diff: {ex.Message}";

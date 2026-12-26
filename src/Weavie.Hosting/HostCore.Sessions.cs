@@ -61,7 +61,14 @@ public sealed partial class HostCore {
 			}
 		};
 		session.Editor.Changed += editor => RecordRecentFile(session, editor);
-		session.Commands.WebInvoker = (id, args, ct) => InvokeWebCommandAsync(session, id, args, ct);
+		session.Commands.WebInvoker = (id, args, ct) => InvokeWebCommandAsync(
+			session,
+			id,
+			args,
+			$"'{_commandRegistry.Require(id).Title}' runs in the window showing this session, and no window is showing it. "
+				+ "Ask the user to switch to this session first.",
+			ct);
+		RegisterModelCommands(session);
 		RegisterShellTerminalHandlers(session);
 		// Succeeds only once the restart has happened, so the caller never acts on the agent it replaced.
 		session.Commands.RegisterHandler(CoreCommands.RestartAgent, (argsJson, ct) =>

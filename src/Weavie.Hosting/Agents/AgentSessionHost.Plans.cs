@@ -23,6 +23,9 @@ public sealed partial class AgentSessionHost {
 		}
 	}
 
+	internal AgentPaneMessage? NewestPlan() => Output.ReadHistory(null, null).Messages.Select(record => record.Message).LastOrDefault(message =>
+		CompletedPlan(message) is not null || message is { Type: "approval-requested", ItemType: "plan-review", PlanPath: not null });
+
 	private AgentPaneMessage? Message(string providerId, string? conversationId, string threadId, string turnId, string itemId) =>
 		string.IsNullOrEmpty(threadId) || string.IsNullOrEmpty(turnId) || string.IsNullOrEmpty(itemId)
 			? null : Output.FindItem(AgentPaneIdentity.ItemKey(providerId, conversationId, threadId, turnId, itemId)!);

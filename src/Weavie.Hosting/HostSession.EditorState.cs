@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Weavie.Core.Editor;
 using Weavie.Hosting.Messaging;
@@ -5,6 +6,9 @@ using Weavie.Hosting.Messaging;
 namespace Weavie.Hosting;
 
 public sealed partial class HostSession {
+	// The page's REVIEW_TAB_KEY.
+	private const string ReviewTab = "weavie:review";
+
 	private readonly Lock _editorSessionGate = new();
 	private EditorSession _editorSession = EditorSession.Empty;
 	// Stamps every host edit; a page snapshot whose basis is older has not applied it and would erase it.
@@ -51,6 +55,34 @@ public sealed partial class HostSession {
 		"openOverlay",
 		WireJson.Default.EditorOverlayOpened,
 		revision => new(path, kind, IntentText(intent), revision));
+
+	/// <summary>Opens the review tab at <paramref name="placement"/>, or where it was left when null.</summary>
+	internal void OpenReview(ReviewPlacement? placement) => AskForReview()(placement);
+
+	/// <summary>
+	/// Starts work that ends in opening the review tab, which the returned action does. A page showing this session brings
+	/// the tab up only while the user is still on the tab they had here; the page notes it, as the saved session trails it.
+	/// </summary>
+	internal Action<ReviewPlacement?> AskForReview() {
+		_editorMessages.Publish("reviewAsked", WireJson.Default.EmptyPayload, EmptyPayload.Value);
+		return placement => PublishEditorEdit(
+			current => {
+				var opened = WithOpen(current, ReviewTab, preview: false, scratch: false, "review");
+				if (placement is null) return opened;
+				var state = JsonSerializer.SerializeToElement(placement, WireJson.Default.ReviewPlacement);
+				return opened with { Open = [.. opened.Open.Select(entry => entry.Path == ReviewTab ? entry with { ViewState = state } : entry)] };
+			},
+			"openReview",
+			WireJson.Default.EditorReviewOpened,
+			revision => new(placement, revision));
+	}
+
+	/// <summary>Opens a changed file at <paramref name="line"/> in the preview tab, on the view that shows its changes.</summary>
+	internal void OpenReviewFile(string path, int line) => PublishEditorEdit(
+		current => WithOpen(current, path, preview: true, scratch: false, kind: null),
+		"openReviewFile",
+		WireJson.Default.EditorReviewFileOpened,
+		revision => new(path, line, revision));
 
 	private void PublishEditorFileOpen(string path, FileOpenTarget target, bool preview, bool rendered, bool scratch, EditorOpenIntent intent) =>
 		PublishEditorEdit(
@@ -147,5 +179,17 @@ public sealed partial class HostSession {
 internal sealed record EditorOverlayOpened(string Path, string Kind, string Intent, long Revision);
 
 internal sealed record EditorFileOpened(string Path, int? Line, string? Fragment, bool Preview, bool Rendered, bool Scratch, string Intent, long Revision);
+
+/// <summary>Where the review tab opens: a line of one of its files, or a scroll offset. The page's own view state for that tab.</summary>
+internal sealed record ReviewPlacement(ReviewLocation? Location, double ScrollTop) {
+	/// <summary>The session overview at the top.</summary>
+	public static ReviewPlacement Top { get; } = new(null, 0);
+}
+
+internal sealed record ReviewLocation(string Path, int Line);
+
+internal sealed record EditorReviewOpened(ReviewPlacement? ViewState, long Revision);
+
+internal sealed record EditorReviewFileOpened(string Path, int Line, long Revision);
 
 internal sealed record EditorTabClosed(string Path, long Revision);

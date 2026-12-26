@@ -2285,7 +2285,8 @@ public static partial class CoreCommands {
 			RunsIn = CommandLocation.Web,
 			Category = "Review",
 			Description = "Open the unified overview of every pending review file and its diff. While a review is "
-				+ "showing, switch between the unified and file-focused review, keeping the current file and change. "
+				+ "showing, switch between the unified and file-focused review, keeping the current file and change; "
+				+ "an agent's run always opens the overview. "
 				+ "Pass path and line to open that exact change in the file-focused review instead.",
 			Aliases = ["review changes", "review turn", "turn review", "review", "changed files", "switch review view",
 				"file review", "unified review", "open line in file"],

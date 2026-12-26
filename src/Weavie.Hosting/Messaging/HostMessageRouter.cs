@@ -128,32 +128,7 @@ internal sealed partial class HostMessageRouter : IAsyncDisposable {
 
 	internal Task DrainAsync() => Task.WhenAll(Host.DrainAsync(), _sessions.DrainAsync());
 
-	public Task<TResponse> RequestViewAsync<TRequest, TResponse>(
-		SessionAddress address,
-		string feature,
-		string name,
-		JsonTypeInfo<TRequest> requestType,
-		JsonTypeInfo<TResponse> responseType,
-		TRequest payload,
-		CancellationToken ct) {
-		lock (_viewLifecycle) {
-			if (!_sessions.TryGet(address, out var bus)) {
-				throw new InvalidOperationException("The target session is not live.");
-			}
-
-			if (!_views.TryGetPeer(address, out var peer)) {
-				throw new InvalidOperationException("The session has no attached view.");
-			}
-
-			var request = bus.RequestAsync(peer, feature, name, requestType, responseType, payload, ct);
-			if (!_views.IsBound(peer, address)) {
-				bus.ViewDetached(peer);
-			}
-
-			return request;
-		}
-	}
-
+	/// <summary>Asks the page displaying the session, or answers null when none does.</summary>
 	public async Task<TResponse?> TryRequestViewAsync<TRequest, TResponse>(
 		SessionAddress address,
 		string feature,
@@ -305,15 +280,6 @@ public sealed class SessionView {
 	internal bool Publish<T>(string feature, string name, JsonTypeInfo<T> type, T payload) =>
 		_router.PublishView(_address, feature, name, type, payload);
 
-	internal Task<TResponse> RequestAsync<TRequest, TResponse>(
-		string feature,
-		string name,
-		JsonTypeInfo<TRequest> requestType,
-		JsonTypeInfo<TResponse> responseType,
-		TRequest payload,
-		CancellationToken ct) =>
-		_router.RequestViewAsync(_address, feature, name, requestType, responseType, payload, ct);
-
 	internal Task<TResponse?> TryRequestAsync<TRequest, TResponse>(
 		string feature,
 		string name,
@@ -338,15 +304,6 @@ public sealed class ViewFeatureChannel {
 	/// <summary>Attempts to send a transient event to the page displaying this session.</summary>
 	public bool TryPublish<T>(string name, JsonTypeInfo<T> type, T payload) =>
 		_view.Publish(_feature, name, type, payload);
-
-	/// <summary>Runs a transient request on the page displaying this session.</summary>
-	public Task<TResponse> RequestAsync<TRequest, TResponse>(
-		string name,
-		JsonTypeInfo<TRequest> requestType,
-		JsonTypeInfo<TResponse> responseType,
-		TRequest payload,
-		CancellationToken ct) =>
-		_view.RequestAsync(_feature, name, requestType, responseType, payload, ct);
 
 	/// <summary>Runs a transient request when this session has an attached page, or returns null when it does not.</summary>
 	public Task<TResponse?> TryRequestAsync<TRequest, TResponse>(

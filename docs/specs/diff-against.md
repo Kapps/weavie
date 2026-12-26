@@ -1,7 +1,7 @@
 # Diff Against
 
 Status: implemented (comment authoring deferred — see [#218](https://github.com/Kapps/weavie/issues/218))
-Last updated: 2026-11-19
+Last updated: 2026-12-26
 
 Review the working tree against **any ref** — a branch, tag, commit, or expression like `HEAD~2` — through
 the **same accept/reject engine a turn uses** ([turn-review.md](turn-review.md)). No forge, no new session,
@@ -19,8 +19,10 @@ with is [review-state.md](review-state.md).
 | `weavie.diff.againstParent` | Diff Against Parent | — | The fixed ref `HEAD^`: the last commit's changes plus anything uncommitted. |
 | `weavie.diff.againstHead` | Diff Against HEAD | — | The fixed ref `HEAD`: the uncommitted changes. |
 
-All three are `RunsIn = Web` (the prompt is a web modal, mirroring `weavie.pr.open`) and funnel into one
-host message: `diff-against { ref }`.
+All three are `RunsIn = Web` (the prompt is a web modal, mirroring `weavie.pr.open`). The user's runs funnel into one
+host message, `diff-against { ref }`. An agent's runs open the diff on the host, so they work while its session is off
+screen; without a `ref`, `weavie.diff.against` needs a page showing the session to prompt in
+([commands.md](commands.md#dispatch-flows)).
 
 ## Semantics
 
@@ -85,7 +87,9 @@ flowchart LR
   switch-in re-surfaces the active review from the **persisted tracker** (`SurfaceActiveReviewOnSwitch`) — no
   per-switch git diff, so the stale-diff race the old fire-and-forget `pr-changes` had is gone.
 
-## Failure surfaces (all user-facing toasts)
+## Failure surfaces
+
+A toast for the user's own diff, the command's error for an agent's:
 
 - Unknown ref → `'x' isn't a branch, tag, or commit here.` (`ResolveCommitAsync` also rejects option-shaped
   input at the trust boundary — a web-supplied ref can never be read as a git flag.)
@@ -105,6 +109,8 @@ composer is deferred until it moves to an app-level overlay outside the view-zon
 - `DiffAgainstTests` (Weavie.Hosting.Tests): the flow end-to-end over a real temp repo — HEAD/parent diffs,
   deleted and empty-file snapshots, **a `revert-file` restoring the ref content on disk** (the accept/reject
   unification), unknown ref, empty-diff retraction, merge-base semantics.
+- `HostCoreModelCommandTests` (Weavie.Hosting.Tests) and `background-diff.spec.ts` (Playwright): an agent's diff opens
+  in its own session while another is on screen, or with no window connected.
 - `SessionChangeTrackerReviewSourceTests` (Weavie.Core.Tests): replacing, carry-over, joins, close.
 - `GitReviewListingTests` / `GitReviewLiveTests` (Weavie.Hosting.Tests): a review lists only files git says
   changed, and stays git's answer as the worktree changes under it.

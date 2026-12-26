@@ -47,7 +47,7 @@ Both messages use the owning session bus:
 | Direction | Feature/name | Payload | Meaning |
 | --- | --- | --- | --- |
 | host → web | `editor.restore` | `{session:{active,open}}` | Full authoritative state during `lifecycle.sync` |
-| host → web | `editor.openFile`, `openOverlay`, `closeTab` | operation | Host mutation already recorded in the authoritative state |
+| host → web | `editor.openFile`, `openOverlay`, `openReview`, `openReviewFile`, `closeTab` | operation | Host mutation already recorded in the authoritative state |
 | web → host | `editor.sessionChanged` | `{session:{active,open}}` | Debounced user-driven state update |
 | host → attached view → host | `editor.flush` | request / `{session}` response | Save dirty models and return the exact final snapshot before teardown |
 

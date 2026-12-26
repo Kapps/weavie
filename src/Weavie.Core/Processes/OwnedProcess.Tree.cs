@@ -9,7 +9,8 @@ public sealed partial class OwnedProcess {
 	private const int Esrch = 3;
 
 	// .NET's tree kill pauses each process until it has listed its children, so a host that dies mid-walk leaves the rest
-	// paused for good, holding whatever they had locked. This lists the whole tree first and pauses nothing.
+	// paused for good, holding whatever they had locked. This lists the whole tree first and pauses nothing. Signalling
+	// every group a listed process leads also ends what joined that group after the listing.
 	private void KillTreeUnix() {
 		var children = OperatingSystem.IsMacOS() ? MacChildren : LinuxChildren();
 		var tree = new List<int> { Id };
@@ -18,6 +19,7 @@ public sealed partial class OwnedProcess {
 		if (_managed is { HasExited: true }) tree.Remove(Id);
 		int failure = 0;
 		foreach (int pid in tree) {
+			_ = NativeMethods.kill(-pid, NativeMethods.SIGKILL);
 			if (NativeMethods.kill(pid, NativeMethods.SIGKILL) != 0 && Marshal.GetLastPInvokeError() is int error and not Esrch) failure = error;
 		}
 		if (failure != 0) throw new Win32Exception(failure, $"Could not kill every process in the tree of {Id}.");

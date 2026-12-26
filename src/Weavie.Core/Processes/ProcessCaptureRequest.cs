@@ -17,7 +17,7 @@ public sealed record ProcessCaptureRequest {
 	public IReadOnlyDictionary<string, string> Environment { get; init; } = ImmutableDictionary<string, string>.Empty;
 
 	/// <summary>
-	/// Whether the child leads a process group of its own (a Unix process group, a Windows job) that ends with it, as an
+	/// Whether the child leads a process group of its own (a Unix session, a Windows job) that ends with it, as an
 	/// armed script does. Its stdin is closed at once. When it exits the group is killed and the run waits for the output
 	/// pipes to end; cancellation kills the group and stops waiting, also for a writer that left the group.
 	/// </summary>

@@ -60,7 +60,7 @@ public static class ProcessCapture {
 			: null;
 		OwnedProcess process;
 		try {
-			process = request.GroupEndsOnExit ? OwnedProcess.StartGroup(StartInfo(request)) : OwnedProcess.Start(StartInfo(request));
+			process = request.GroupEndsOnExit ? OwnedProcess.StartGroup(StartInfo(request)) : OwnedProcess.StartLeader(StartInfo(request));
 		} catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException) {
 			return new ProcessExit(-1, ex);
 		}

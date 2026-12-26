@@ -105,6 +105,32 @@ public sealed class ProcessCaptureTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task CancellationReachesWhatTheChildIsStillStarting() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		// Every sleep holds the output open, so one that escapes the kill holds the run.
+		var run = ProcessCapture.RunAsync(
+			Shell("i=0; while [ $i -lt 500 ]; do sleep 60 & echo started; i=$((i+1)); done; wait"), sink, cancellation.Token);
+		await sink.SeenAsync("started", "");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+	}
+
+	[Fact]
+	public async Task AChildLeadsASessionOfItsOwn() {
+		if (!OperatingSystem.IsLinux()) return;
+
+		// In the host's session, an interactive shell in a background group would stop itself on the host's terminal.
+		var result = await Run(CancellationToken.None, "echo $$", "cut -d' ' -f6 /proc/$$/stat");
+
+		int[] ids = Pids(result.StdOut);
+		Assert.Equal(ids[0], ids[1]);
+	}
+
+	[Fact]
 	public async Task ASinkTakesEachStreamsOutputWhileTheChildStillRuns() {
 		var sink = new RecordingSink();
 		var run = ProcessCapture.RunAsync(

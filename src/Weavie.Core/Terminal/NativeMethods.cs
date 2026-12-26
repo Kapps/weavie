@@ -19,7 +19,6 @@ internal static partial class NativeMethods {
 	internal const short POSIX_SPAWN_SETSID = 0x80;
 	internal const short POSIX_SPAWN_SETSIGMASK = 0x08;
 	internal const short POSIX_SPAWN_SETSIGDEF = 0x04;
-	internal const short POSIX_SPAWN_SETPGROUP = 0x02;
 
 	// Linux pipe2/waitid for an owned group leader's pipes and its unreaped exit.
 	internal const int O_CLOEXEC = 0x80000;

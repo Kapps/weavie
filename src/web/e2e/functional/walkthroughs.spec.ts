@@ -7,6 +7,7 @@ import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { expectFullCodeWidth, expectOversizedReplyHandle } from "../harness/inline-reply-layout";
 import { deferredPhase, describeSample, frames, measureRender } from "../harness/render-budget";
+import { drag, wordsBox } from "../harness/text-selection";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
 // Scrolling a twelve-block walkthrough top to bottom: layout is read to mount blocks and find the current stop.
@@ -56,6 +57,7 @@ const published = {
           { label: "Waiting for a row", value: "p95" },
           { label: "Saved", value: "" },
         ],
+        note: "One chart waits.",
       },
       predict: {
         question: "Do two parallel charts collide?",
@@ -282,6 +284,38 @@ async function askAbout(page: Page, within: Locator, text: string, question: str
   await page.getByRole("textbox", { name: "Comment" }).fill(question);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
+
+test("a whole line picked in a walkthrough is asked about where it stands", async ({
+  page,
+  weavie,
+}) => {
+  const { surface, card } = await publish(page, weavie, "walkthrough-whole-line");
+  await card.getByRole("button", { name: "Open", exact: true }).click();
+  const walkthrough = tab(page);
+  const comment = page.getByRole("button", { name: "Comment on Selection" });
+  const gist = await wordsBox(walkthrough.locator('[data-place="gist"] p'));
+  const middle = gist.y + gist.height / 2;
+  await page.mouse.click(gist.x + 20, middle, { clickCount: 3 });
+  await expect(comment).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveCount(0);
+  // Released over the agent pane.
+  const pane = (await surface.boundingBox())!;
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await drag(page, [gist.right, middle], [pane.x + pane.width / 2, middle]);
+  await expect(comment).toBeVisible();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(published.gist);
+
+  // The block after the note is another place, where the whole line's selection ends.
+  const state = walkthrough.locator('[data-place="stage/state"]');
+  await state.locator("p").click({ clickCount: 3 });
+  await comment.click();
+  await page.getByRole("textbox", { name: "Comment" }).fill("Why one?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(
+    walkthrough.locator('[data-place="stage/state"] + [data-walkthrough-question]'),
+  ).toContainText("Why one?");
+});
 
 test("a question about code sits under the line it was asked about", async ({ page, weavie }) => {
   await page.setViewportSize({ width: 2400, height: 900 });

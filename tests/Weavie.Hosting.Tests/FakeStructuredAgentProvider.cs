@@ -17,6 +17,8 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	/// <summary>A prompt that makes the fake emit one completed Markdown plan.</summary>
 	public const string PlanPrompt = "emit-plan";
 	public const string PlanRevisionPrompt = "revise-plan";
+	/// <summary>A prompt that repeats the newest plan in a side conversation.</summary>
+	public const string SidePlanPrompt = "emit-side-plan";
 	public const string PlanRemovalPrompt = "remove-plan";
 	public const string PlanReplayPrompt = "replay-plan";
 	public const string PlanRemovedReplayPrompt = "replay-without-plan";
@@ -215,6 +217,10 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 					Text = PlanMarkdown,
 					Status = "completed",
 				});
+				return;
+			}
+			if (submission.Text == SidePlanPrompt) {
+				Emit(transcript.Last(message => message.ItemType == "plan") with { ConversationId = "side" });
 				return;
 			}
 			if (submission.Text is PlanRevisionPrompt or PlanRemovalPrompt) {

@@ -21,6 +21,10 @@ public sealed record EditorSessionEntry {
 	/// <summary>Opaque Monaco view state (scroll/cursor/folding), or <c>null</c> when none was captured.</summary>
 	public JsonElement? ViewState { get; init; }
 
+	/// <summary>Where the tab was asked to open, until a page shows it there; newer than <see cref="ViewState"/>.</summary>
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public FileOpenTarget? Target { get; init; }
+
 	/// <summary>A preview tab (italic, reused by the next preview open). Omitted from disk when false.</summary>
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool Preview { get; init; }

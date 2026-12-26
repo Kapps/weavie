@@ -51,7 +51,7 @@ public sealed partial class HostSession {
 	}
 
 	internal void OpenEditorOverlay(string path, string kind, EditorOpenIntent intent) => PublishEditorEdit(
-		current => WithOpen(current, path, preview: false, scratch: false, kind),
+		current => WithOpen(current, path, default, preview: false, scratch: false, kind),
 		"openOverlay",
 		WireJson.Default.EditorOverlayOpened,
 		revision => new(path, kind, IntentText(intent), revision));
@@ -67,7 +67,7 @@ public sealed partial class HostSession {
 		_editorMessages.Publish("reviewAsked", WireJson.Default.EmptyPayload, EmptyPayload.Value);
 		return placement => PublishEditorEdit(
 			current => {
-				var opened = WithOpen(current, ReviewTab, preview: false, scratch: false, "review");
+				var opened = WithOpen(current, ReviewTab, default, preview: false, scratch: false, "review");
 				if (placement is null) return opened;
 				var state = JsonSerializer.SerializeToElement(placement, WireJson.Default.ReviewPlacement);
 				return opened with { Open = [.. opened.Open.Select(entry => entry.Path == ReviewTab ? entry with { ViewState = state } : entry)] };
@@ -79,14 +79,14 @@ public sealed partial class HostSession {
 
 	/// <summary>Opens a changed file at <paramref name="line"/> in the preview tab, on the view that shows its changes.</summary>
 	internal void OpenReviewFile(string path, int line) => PublishEditorEdit(
-		current => WithOpen(current, path, preview: true, scratch: false, kind: null),
+		current => WithOpen(current, path, new FileOpenTarget(line, null), preview: true, scratch: false, kind: null),
 		"openReviewFile",
 		WireJson.Default.EditorReviewFileOpened,
 		revision => new(path, line, revision));
 
 	private void PublishEditorFileOpen(string path, FileOpenTarget target, bool preview, bool rendered, bool scratch, EditorOpenIntent intent) =>
 		PublishEditorEdit(
-			current => WithOpen(current, path, preview, scratch, kind: null),
+			current => WithOpen(current, path, target, preview, scratch, kind: null),
 			"openFile",
 			WireJson.Default.EditorFileOpened,
 			revision => new(path, target.Line, target.Fragment, preview, rendered, scratch, IntentText(intent), revision));
@@ -122,8 +122,9 @@ public sealed partial class HostSession {
 		EditorSessionChanged?.Invoke(next);
 	}
 
-	private static EditorSession WithOpen(EditorSession current, string path, bool preview, bool scratch, string? kind) {
+	private static EditorSession WithOpen(EditorSession current, string path, FileOpenTarget target, bool preview, bool scratch, string? kind) {
 		var open = current.Open.ToList();
+		FileOpenTarget? asked = target == default ? null : target;
 		int existing = open.FindIndex(entry => IsTab(entry, path, OperatingSystem.IsWindows()));
 		if (existing >= 0) {
 			var entry = open[existing];
@@ -132,12 +133,14 @@ public sealed partial class HostSession {
 				Kind = kind,
 				Preview = entry.Preview && preview,
 				ViewState = sameKind ? entry.ViewState : null,
+				Target = asked ?? (sameKind ? entry.Target : null),
 			};
 		} else {
 			var entry = new EditorSessionEntry {
 				Path = path,
 				Kind = kind,
 				ViewState = null,
+				Target = asked,
 				Preview = preview,
 				Scratch = scratch,
 			};

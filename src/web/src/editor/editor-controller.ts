@@ -912,8 +912,9 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     return true;
   };
 
+  const choosing = (): boolean => !evaluateWhen("!omnibarOpen && !modalOpen");
   const userMovedOn = (session: ClientSession, from: string | null): boolean =>
-    activePathFor(session) !== from || !evaluateWhen("!omnibarOpen && !modalOpen");
+    activePathFor(session) !== from || choosing();
 
   // The tab active when the agent asked for a review, until that review opens.
   const reviewAskedFrom = new WeakMap<ClientSession, string | null>();
@@ -929,6 +930,16 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     }
     openTabFor(session, REVIEW_TAB_KEY, { kind: "review", activate: !viewed });
     if (viewState !== null) captureViewStateFor(session, REVIEW_TAB_KEY, viewState);
+  };
+
+  // As receiveReview, for one changed file.
+  const receiveReviewFile = (session: ClientSession, path: string, line: number): void => {
+    if (!isSelected(session) || !choosing()) {
+      showReviewFile(session, path, line);
+      return;
+    }
+    showForReview(session, path);
+    openTabFor(session, path, { line, preview: true, activate: false });
   };
 
   const openReview = (
@@ -1516,7 +1527,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onHostEditorEdit<{ path: string; line: number }>(
         session,
         "openReviewFile",
-        ({ path, line }) => showReviewFile(session, path, line),
+        ({ path, line }) => receiveReviewFile(session, path, line),
       ),
       editor.on<DiffProposal>("showDiff", (message) => showProposal(session, message)),
       editor.on<{ proposals: DiffProposal[] }>("diffSnapshot", ({ proposals }) =>

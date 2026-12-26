@@ -5,6 +5,7 @@ import type {
   EditorSession,
   EditorSessionEntry,
   EditorViewState,
+  FilePlacement,
   ReviewResume,
 } from "./session-types";
 import { isFileTab, matchesTab, type TabKind, tabKind, tabResourceKey } from "./tab-entry";
@@ -105,28 +106,26 @@ class OwnedEditorSession {
     const scratch = opts.scratch === true;
     const preview = !scratch && opts.preview === true;
     const existing = current.open.find((entry) => matchesTab(entry, path));
-    const rememberTarget = (entry: EditorSessionEntry): void => {
-      const tab = this.tabs.get(tabResourceKey(entry));
-      if (targeted && tab !== undefined) tab.pendingTarget = target;
-    };
     if (existing !== undefined && tabKind(existing) === (opts.kind ?? "file")) {
-      const open =
-        existing.preview && !preview
-          ? current.open.map((entry) => (entry === existing ? { ...entry, preview: false } : entry))
-          : current.open;
+      const reopened = {
+        ...existing,
+        ...(existing.preview && !preview ? { preview: false } : {}),
+        ...(targeted ? { target } : {}),
+      };
+      const open = current.open.map((entry) => (entry === existing ? reopened : entry));
       this.commit({ active: active(existing.path), open });
-      rememberTarget(existing);
       // An explicit target always reveals — including line 1, a created file's whole diff. Only a positionless
       // open (file tree, recents, Go-to-File) restores where the user last was in the tab.
       return {
         path: existing.path,
-        placement: targeted ? placement : { viewState: existing.viewState ?? null },
+        placement: targeted ? placement : savedPlacement(existing),
       };
     }
 
     const entry: EditorSessionEntry = {
       path,
       viewState: null,
+      ...(targeted ? { target } : {}),
       ...(existing?.pinned ? { pinned: true } : {}),
       ...(scratch ? { scratch: true } : {}),
       ...(preview ? { preview: true } : {}),
@@ -148,7 +147,6 @@ class OwnedEditorSession {
         ? normalize([...kept, entry])
         : kept.map((previous, index) => (index === replaced ? entry : previous));
     this.commit({ active: active(path), open });
-    rememberTarget(entry);
     return { path, placement };
   }
 
@@ -159,12 +157,7 @@ class OwnedEditorSession {
       return null;
     }
     this.commit({ active: entry.path, open: current.open });
-    const pending =
-      entry.viewState === null ? this.tabs.get(tabResourceKey(entry))?.pendingTarget : undefined;
-    return {
-      path: entry.path,
-      placement: pending ?? { viewState: entry.viewState ?? null },
-    };
+    return { path: entry.path, placement: savedPlacement(entry) };
   }
 
   close(path: string): CloseResult | null {
@@ -211,7 +204,7 @@ class OwnedEditorSession {
     if (existing !== undefined) {
       const open = normalize(current.open.filter((entry) => entry.path !== scratchPath));
       this.commit({ active: existing.path, open });
-      return { path: existing.path, placement: { viewState: existing.viewState ?? null } };
+      return { path: existing.path, placement: savedPlacement(existing) };
     }
     const open = normalize(
       current.open.map((entry, candidate) =>
@@ -289,9 +282,10 @@ class OwnedEditorSession {
     const open = current.open.map((entry) => {
       if (matchesTab(entry, path)) {
         changed = true;
-        const tab = this.tabs.get(tabResourceKey(entry));
-        if (viewState !== null && tab !== undefined) tab.pendingTarget = undefined;
-        return { ...entry, viewState };
+        // A tab that hasn't been shown at its target reports the state it already had, and keeps the target.
+        if (viewState === entry.viewState) return entry;
+        const { target: _shown, ...rest } = entry;
+        return { ...rest, viewState };
       }
       return entry;
     });
@@ -392,6 +386,7 @@ class OwnedEditorSession {
           path: entry.path,
           ...(entry.kind == null ? {} : { kind: entry.kind }),
           viewState: entry.viewState ?? null,
+          ...(entry.target ? { target: entry.target } : {}),
           ...(entry.preview ? { preview: true } : {}),
           ...(entry.pinned ? { pinned: true } : {}),
           ...(entry.scratch ? { scratch: true } : {}),
@@ -476,15 +471,17 @@ function nearestSurvivor(
   return null;
 }
 
+function savedPlacement(entry: EditorSessionEntry): Placement {
+  return entry.target ?? { viewState: entry.viewState ?? null };
+}
+
 function entryPlacement(open: EditorSessionEntry[], path: string | null): ActivateResult | null {
   if (path === null) {
     return null;
   }
   const entry = open.find((candidate) => candidate.path === path);
-  return entry === undefined ? null : { path, placement: { viewState: entry.viewState ?? null } };
+  return entry === undefined ? null : { path, placement: savedPlacement(entry) };
 }
-
-export type FilePlacement = { fragment: string } | { line: number; column?: number };
 
 export type Placement =
   | (FilePlacement & { focus?: boolean })

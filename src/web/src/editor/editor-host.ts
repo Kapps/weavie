@@ -444,9 +444,7 @@ export async function createEditorHost(
         const target = await resolveFragment(model, path, fragment);
         if (!valid()) return { kind: "superseded" };
         if (target === undefined) {
-          const tab = tabOwnerFor(owner, path);
-          if (tab !== undefined) tab.pendingTarget = undefined;
-          placement = { viewState: tab?.entry.viewState ?? null };
+          placement = { viewState: tabOwnerFor(owner, path)?.entry.viewState ?? null };
           onOpenError(`Couldn't find #${fragment} in ${fileName(uri)}.`);
         } else placement = target;
       }

@@ -5,6 +5,9 @@
 // verbatim, never interpreted here.
 export type EditorViewState = unknown;
 
+/** A place in a file named by whoever opened it. */
+export type FilePlacement = { fragment: string } | { line: number; column?: number };
+
 export interface EditorSessionEntry {
   path: string;
   // Tab kind: a file, iframe web tab, fetched source document, read-only transient plan, a card of the agent pane
@@ -25,6 +28,8 @@ export interface EditorSessionEntry {
     | "findings"
     | "script";
   viewState: EditorViewState | null;
+  // Where the tab was asked to open, until it is shown there; it wins over viewState, which is older.
+  target?: FilePlacement;
   // Preview tab: reused by the next preview open (single-click / go-to-def), shown italic; promoted to a
   // persistent tab by editing or double-clicking. Absent ⇒ false.
   preview?: boolean;

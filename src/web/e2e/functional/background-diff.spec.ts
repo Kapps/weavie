@@ -73,28 +73,35 @@ test("a review an agent opens off screen waits in its session and leaves the vie
   await expect(replies(surface)).toContainText("Opened the diff");
 });
 
-test("a changed file an agent opens off screen is at its line when the user arrives", async ({
-  page,
-  weavie,
-}) => {
-  const home = await activeSessionSlot(page);
-  const { surface, slot: background } = await holdTurn(page, weavie.home);
-  const worktree = sessionWorktrees(weavie.workspace)[0]!;
-  await writeFile(join(worktree, "notes.txt"), "line\n".repeat(200));
-  await queueCommand(surface, "weavie.diff.against", { ref: "HEAD" });
-  await queueCommand(surface, "weavie.review.open", { path: "notes.txt", line: 150 });
+for (const shown of [false, true]) {
+  test(`a changed file an agent opens off screen is at its line, already open there: ${shown}`, async ({
+    page,
+    weavie,
+  }) => {
+    const home = await activeSessionSlot(page);
+    const { surface, slot: background } = await holdTurn(page, weavie.home);
+    const worktree = sessionWorktrees(weavie.workspace)[0]!;
+    await writeFile(join(worktree, "notes.txt"), "line\n".repeat(200));
+    if (shown) {
+      await openFile(page, "notes.txt");
+      await expectRevealed(page, "notes.txt", 1);
+      await openFile(page, "README.md");
+    }
+    await queueCommand(surface, "weavie.diff.against", { ref: "HEAD" });
+    await queueCommand(surface, "weavie.review.open", { path: "notes.txt", line: 150 });
 
-  await row(page, home).click();
-  await expect(row(page, home)).toHaveClass(/\bactive\b/);
-  await writeFile(join(worktree, "release-hold"), "");
-  await expect
-    .poll(() => persistedActiveTabs(weavie.home).some((path) => path.endsWith("notes.txt")))
-    .toBe(true);
+    await row(page, home).click();
+    await expect(row(page, home)).toHaveClass(/\bactive\b/);
+    await writeFile(join(worktree, "release-hold"), "");
+    await expect
+      .poll(() => persistedActiveTabs(weavie.home).some((path) => path.endsWith("notes.txt")))
+      .toBe(true);
 
-  await row(page, background).click();
-  await expect(replies(surface)).toHaveCount(2);
-  await expectRevealed(page, "notes.txt", 150);
-});
+    await row(page, background).click();
+    await expect(replies(surface)).toHaveCount(2);
+    await expectRevealed(page, "notes.txt", 150);
+  });
+}
 
 test("a review an agent opens on screen waits beside the palette, and comes up once it is closed", async ({
   page,
@@ -103,18 +110,23 @@ test("a review an agent opens on screen waits beside the palette, and comes up o
   const { surface } = await holdTurn(page, weavie.home);
   const worktree = sessionWorktrees(weavie.workspace)[0]!;
   await openFile(page, "README.md");
-  await writeFile(join(worktree, "notes.txt"), "Changed for review\n");
+  await writeFile(join(worktree, "notes.txt"), "one\nChanged for review\n");
   await queueCommand(surface, "weavie.diff.against", { ref: "HEAD" });
+  await queueCommand(surface, "weavie.review.open", { path: "notes.txt", line: 2 });
   await openCommandPalette(page);
   await writeFile(join(worktree, "release-hold"), "");
 
   const review = page.locator(".editor-tab", { hasText: "Review Changes" });
+  const file = page.locator(".editor-tab", { hasText: "notes.txt" });
   await expect(review).toBeVisible();
+  await expect(file).toBeVisible();
   await expect(page.locator(".editor-tab.active")).toContainText("README.md");
   await expect(page.locator(".tb-omnibar-input")).toBeFocused();
   // The palette's Escape would interrupt a running turn.
-  await expect(replies(surface)).toContainText("Opened the diff");
+  await expect(replies(surface)).toHaveCount(2);
   await page.keyboard.press("Escape");
+  await file.click();
+  await expectRevealed(page, "notes.txt", 2);
 
   // With the user where they were when it is asked for, the review comes up.
   await submitAcpDraft(surface, `mcp:runCommand:${JSON.stringify({ id: "weavie.review.open" })}`);

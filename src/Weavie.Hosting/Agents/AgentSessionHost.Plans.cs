@@ -23,7 +23,8 @@ public sealed partial class AgentSessionHost {
 		}
 	}
 
-	internal AgentPaneMessage? NewestPlan() => Output.ReadHistory(null, null).Messages.Select(record => record.Message).LastOrDefault(message =>
+	/// <summary>The main conversation's newest plan, as the page's own command picks it: never a subagent's or an aside's.</summary>
+	internal AgentPaneMessage? NewestPlan(string providerId) => Output.View(providerId, null).Rows.LastOrDefault(message =>
 		CompletedPlan(message) is not null || message is { Type: "approval-requested", ItemType: "plan-review", PlanPath: not null });
 
 	private AgentPaneMessage? Message(string providerId, string? conversationId, string threadId, string turnId, string itemId) =>

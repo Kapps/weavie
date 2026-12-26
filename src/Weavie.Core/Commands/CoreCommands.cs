@@ -1394,9 +1394,9 @@ public static partial class CoreCommands {
 			Description = "Open the dashboard, side conversation, subagent, or chart last pressed or focused in the agent pane as an editor tab that follows it live.",
 			Aliases = ["open dashboard", "open btw", "open aside", "open subagent", "open chart in tab"],
 			When = "agentCardFocused",
-			ArgsSchemaJson = "{\"kind\":{\"type\":\"string\",\"enum\":[\"subagent\",\"aside\",\"dashboard\",\"block\"]},"
+			ArgsSchemaJson = "{\"kind\":{\"type\":\"string\",\"enum\":[\"subagent\",\"aside\",\"dashboard\",\"block\",\"walkthrough\"]},"
 				+ "\"conversationId\":{\"type\":[\"string\",\"null\"],\"description\":\"The card's conversation; null for the main one\"},"
-				+ "\"dashboardId\":{\"type\":\"string\"},\"blockId\":{\"type\":\"string\"},"
+				+ "\"dashboardId\":{\"type\":\"string\"},\"blockId\":{\"type\":\"string\",\"description\":\"A block's or walkthrough's id\"},"
 				+ "\"background\":{\"type\":\"boolean\",\"description\":\"Open without taking focus\"}}",
 		});
 

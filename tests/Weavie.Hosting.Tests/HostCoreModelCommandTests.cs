@@ -52,6 +52,23 @@ public sealed class HostCoreModelCommandTests {
 		Assert.Single(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("files").EnumerateArray());
 	}
 
+	[Fact]
+	public async Task WithNoWindowConnected_AChangedFileWaitsAtItsLine() {
+		await using var host = await TestHost.StartAsync(TwoCommits, sendReady: false);
+		var session = host.WorkspaceSession;
+		string path = Edit(session);
+		Assert.True((await RunAsync(session, CoreCommands.DiffAgainstHead, "{}")).Ok);
+
+		Assert.True((await RunAsync(session, CoreCommands.ReviewOpen, """{"path":"readme.txt","line":2}""")).Ok);
+
+		host.Bridge.Clear();
+		await host.ConnectAsync();
+		var restored = host.Bridge.LastEvent(session.Address, "editor", "restore")!.Value.GetProperty("session");
+		Assert.Equal(path, restored.GetProperty("active").GetString());
+		var file = Assert.Single(restored.GetProperty("open").EnumerateArray(), tab => tab.GetProperty("path").GetString() == path);
+		Assert.Equal("""{"line":2}""", file.GetProperty("target").GetRawText());
+	}
+
 	[Theory]
 	[InlineData("""{"ref":"nope"}""", "'nope' isn't a branch, tag, or commit here.")]
 	[InlineData("""{"ref":"HEAD"}""", "No changes against 'HEAD'.")]
@@ -111,13 +128,16 @@ public sealed class HostCoreModelCommandTests {
 		var session = await OffScreenAsync(host, "structured");
 		Assert.Equal("This session has no completed plan.", (await RunAsync(session, CoreCommands.OpenAgentPlan, "{}")).Error);
 		Submit(host, session, FakeStructuredAgentProvider.PlanPrompt);
+		Submit(host, session, FakeStructuredAgentProvider.SidePlanPrompt);
 
 		Assert.True((await RunAsync(session, CoreCommands.ReviewOverview, "{}")).Ok);
 		Assert.Equal(Review, session.EditorSession.Active);
 		Assert.True((await RunAsync(session, CoreCommands.OpenAgentPlan, "{}")).Ok);
 
 		Assert.Equal("plan", Assert.Single(session.EditorSession.Open, tab => tab.Path == session.EditorSession.Active).Kind);
-		Assert.Single(host.Bridge.PostedEvents(session.Address, "editor", "agentPlan"));
+		// A side conversation's newer plan isn't the one to open.
+		var plan = Assert.Single(host.Bridge.PostedEvents(session.Address, "editor", "agentPlan"));
+		Assert.Equal(AgentPaneIdentity.ItemKey("structured", null, "thread-fake", "turn-1", "plan-1"), plan.GetProperty("id").GetString());
 	}
 
 	[Fact]

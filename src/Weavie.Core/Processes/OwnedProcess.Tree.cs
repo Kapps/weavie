@@ -9,8 +9,8 @@ public sealed partial class OwnedProcess {
 	private const int Esrch = 3;
 
 	// .NET's tree kill pauses each process until it has listed its children, so a host that dies mid-walk leaves the rest
-	// paused for good, holding whatever they had locked. This lists the whole tree first and pauses nothing. A child
-	// started after the listing dies with its group: a fork can't slip past a signal sent to its whole group.
+	// paused for good, holding whatever they had locked. This lists the whole tree first and pauses nothing. Signalling
+	// every group a listed process leads also ends what joined that group after the listing.
 	private void KillTreeUnix() {
 		var children = OperatingSystem.IsMacOS() ? MacChildren : LinuxChildren();
 		var tree = new List<int> { Id };

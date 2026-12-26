@@ -9,18 +9,18 @@ using static Weavie.Core.Terminal.NativeMethods;
 namespace Weavie.Core.Processes;
 
 public sealed partial class OwnedProcess {
-	private static OwnedProcess StartUnix(ProcessStartInfo info, bool leads, bool group) {
+	private static OwnedProcess StartUnix(ProcessStartInfo info, Lead lead) {
 		string command = info.FileName;
 		string directory = Path.Combine(System.Environment.CurrentDirectory, info.WorkingDirectory);
 		if (command.Contains('/', StringComparison.Ordinal)) {
-			return StartUnixCommand(info, Path.Combine(directory, command), leads, group);
+			return StartUnixCommand(info, Path.Combine(directory, command), lead);
 		}
 		Win32Exception? denied = null;
 		if (command.Length != 0 && info.Environment.TryGetValue("PATH", out string? path) && path is not null) {
 			foreach (string entry in path.Split(':')) {
 				string candidate = Path.Combine(directory, entry, command);
 				try {
-					return StartUnixCommand(info, candidate, leads, group);
+					return StartUnixCommand(info, candidate, lead);
 				} catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 13 or 20) {
 					if (ex.NativeErrorCode == 13) denied = ex;
 				}
@@ -30,13 +30,13 @@ public sealed partial class OwnedProcess {
 	}
 
 	// Both .NET and posix_spawnp otherwise search the parent PATH instead of the supplied child environment.
-	private static OwnedProcess StartUnixCommand(ProcessStartInfo info, string command, bool leads, bool group) {
+	private static OwnedProcess StartUnixCommand(ProcessStartInfo info, string command, Lead lead) {
 		string original = info.FileName;
 		try {
 			info.FileName = command;
 			return OperatingSystem.IsMacOS()
-				? StartMac(info, group)
-				: leads ? StartLinuxLeader(info, group)
+				? StartMac(info, lead == Lead.EndsWithIt)
+				: lead != Lead.None ? StartLinuxLeader(info, lead == Lead.EndsWithIt)
 				: new OwnedProcess(Process.Start(info) ?? throw new IOException($"Could not start '{command}'."));
 		} finally {
 			info.FileName = original;
@@ -107,7 +107,7 @@ public sealed partial class OwnedProcess {
 				using var argv = new NativeUtf8Array([info.FileName, .. info.ArgumentList]);
 				using var envp = new NativeUtf8Array(EnvironmentBlock(info));
 				int rc = posix_spawn(out int pid, info.FileName, actions, attr, argv.Pointer, envp.Pointer);
-				if (rc != 0) throw new Win32Exception(rc, $"Could not start '{info.FileName}' (errno {rc}).");
+				if (rc != 0) throw new Win32Exception(rc, $"Could not start '{info.FileName}': {Marshal.GetPInvokeErrorMessage(rc)}.");
 				started = true;
 				return new OwnedProcess(pid, pipes[1], pipes[2], pipes[4], info, group);
 			} finally {

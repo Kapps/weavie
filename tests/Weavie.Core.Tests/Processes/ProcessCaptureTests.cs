@@ -120,9 +120,10 @@ public sealed class ProcessCaptureTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task AChildLeadsASession_SoAnInteractiveShellCannotStopOnTheHostsTerminal() {
+	public async Task AChildLeadsASessionOfItsOwn() {
 		if (!OperatingSystem.IsLinux()) return;
 
+		// In the host's session, an interactive shell in a background group would stop itself on the host's terminal.
 		var result = await Run(CancellationToken.None, "echo $$", "cut -d' ' -f6 /proc/$$/stat");
 
 		int[] ids = Pids(result.StdOut);

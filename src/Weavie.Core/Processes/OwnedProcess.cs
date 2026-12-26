@@ -6,7 +6,7 @@ namespace Weavie.Core.Processes;
 
 /// <summary>
 /// A redirected child whose macOS session is isolated before its lifetime is exposed to callers. A child started with
-/// <see cref="StartGroup"/> leads a process group of its own (a Unix process group, a Windows job) that ends with it.
+/// <see cref="StartGroup"/> leads a process group of its own (a Unix session, a Windows job) that ends with it.
 /// </summary>
 public sealed partial class OwnedProcess : IDisposable {
 	private readonly Process? _managed;
@@ -30,22 +30,28 @@ public sealed partial class OwnedProcess : IDisposable {
 	}
 
 	/// <summary>Starts a child with redirected output; macOS uses an atomic native spawn into a new session.</summary>
-	public static OwnedProcess Start(ProcessStartInfo info) => Start(info, group: false);
+	public static OwnedProcess Start(ProcessStartInfo info) => Start(info, leads: false, group: false);
+
+	/// <summary>
+	/// Starts a child whose tree kill also reaches what the tree is starting at that moment: on Unix it leads a session
+	/// of its own, which outlives it.
+	/// </summary>
+	public static OwnedProcess StartLeader(ProcessStartInfo info) => Start(info, leads: true, group: false);
 
 	/// <summary>
 	/// Starts a child that leads a process group of its own. Its exit kills every process still in the group, and so
 	/// does <see cref="KillGroup"/>; a descendant that starts a Unix session of its own leaves the group.
 	/// </summary>
-	public static OwnedProcess StartGroup(ProcessStartInfo info) => Start(info, group: true);
+	public static OwnedProcess StartGroup(ProcessStartInfo info) => Start(info, leads: true, group: true);
 
-	private static OwnedProcess Start(ProcessStartInfo info, bool group) {
+	private static OwnedProcess Start(ProcessStartInfo info, bool leads, bool group) {
 		ArgumentNullException.ThrowIfNull(info);
 		if (info.UseShellExecute || !info.RedirectStandardOutput || !info.RedirectStandardError) {
 			throw new ArgumentException("Owned children require shell execution disabled and stdout/stderr redirected.", nameof(info));
 		}
 		var child = OperatingSystem.IsWindows()
 			? group ? StartWindowsGroup(info) : new OwnedProcess(Process.Start(info) ?? throw new IOException($"Could not start '{info.FileName}'."))
-			: StartUnix(info, group);
+			: StartUnix(info, leads, group);
 		Console.WriteLine($"[process] started host={Environment.ProcessId} child={child.Id} executable={info.FileName}");
 		return child;
 	}

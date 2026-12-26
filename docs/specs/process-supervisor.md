@@ -116,7 +116,7 @@ helper; only the next call builds a new one, so a crash-looping adapter spends n
 ## Orphan prevention (hard kill)
 
 `ProcessSupervisor` owns *graceful* teardown — its `stop` delegate kills the tree on a clean shutdown. On Unix that
-kill lists the whole tree and then kills it, pausing nothing, so a host killed mid-teardown leaves no paused process. But the
+kill lists the whole tree and then kills it and every group it leads, pausing nothing, so a host killed mid-teardown leaves no paused process. But the
 supervisor is managed code in cross-platform Core, and the orphan problem is the host dying with **no managed
 code running** (a debugger Stop, a crash): no `Dispose`, no `stop`, nothing. The only thing that reaps children
 then is an OS primitive. On Windows that's a **Job Object** with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
@@ -129,11 +129,12 @@ their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 ## Short runs
 
 `ProcessCapture` (one short run whose exit code and output are the answer) starts each child with
-`OwnedProcess.Start`. Cancelling a run kills the child's process tree; the run reads its output until every holder
-closes it, so a setup command can leave a service running.
+`OwnedProcess.StartLeader`: on Unix the child leads a session of its own, with no terminal. Cancelling a run kills the child's
+process tree, and with its groups whatever the tree was starting at that moment. The run reads its output until every
+holder closes it, so a setup command can leave a service running.
 
 A request with `GroupEndsOnExit` (an armed script's run) starts with `OwnedProcess.StartGroup` instead: the child
-leads a process group of its own (a Unix process group, set at spawn; a Windows job) with stdin closed. The shell's
+leads a process group of its own (a Unix session, set at spawn; a Windows job) with stdin closed. The shell's
 exit kills the group, and so do cancellation and a failed read or sink. Every writer left in the group is then dead,
 so the run waits for its pipes to end, bounded by its cancellation: a process that started a session of its own,
 and so left the group, holds the run only until it is cancelled, when the run disposes the pipes and finishes. The

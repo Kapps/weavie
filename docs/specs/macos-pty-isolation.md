@@ -10,7 +10,7 @@ inherits only explicitly mapped descriptors.
 
 Native ACP restart, session deletion and `/clear` stop the agent's process tree.
 Tree termination is necessary because agents and shells launch descendants.
-`OwnedProcess` lists the whole tree, then kills every process in it, pausing none:
+`OwnedProcess` lists the whole tree, then kills every process in it and every group one leads, pausing none:
 a paused process outlives a host that dies mid-kill and keeps whatever it had locked.
 Every owned child starts in a session of its own, so a tree never shares the GUI
 host's process group.

@@ -118,8 +118,8 @@ root, kept-run count) and an `IScriptHost`. Tests build it through one factory.
 - **Schedule.** Ticks are measured from the start of a run: first run at arm, then every interval. Measuring from
   the end could never overlap, which would make the overlap rule meaningless.
 - **Overlap.** A tick during a live run is skipped. The first skip in a run queues one wake.
-- **Process group.** Each run leads a process group of its own: a Unix process group set at spawn (`posix_spawn`
-  with `SETPGROUP` on Linux; the native spawn on macOS starts a session) or a Windows job. The run ends when the
+- **Process group.** Each run leads a process group of its own: a Unix session set at spawn (`posix_spawn` with
+  `SETSID` on Linux, the native spawn on macOS) or a Windows job. The run ends when the
   shell exits, and the group is killed then, so nothing it started outlives the run; Stop, the time limit, `/clear`,
   unload and delete kill the group too. The run reads its pipes to their end, bounded by its cancellation, so a
   process that started a session of its own, and left the group, holds the run only until it is stopped.

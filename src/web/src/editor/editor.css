@@ -430,17 +430,20 @@ button.editor-review-action:not(:disabled):hover {
 
 .editor-media-zoom,
 .editor-media-chrome {
+  --zoom: 1;
+  --width: calc(100cqw * var(--zoom));
+  --height: calc(100cqh * var(--zoom));
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100cqw;
-  height: 100cqh;
+  width: var(--width);
+  height: var(--height);
 }
 
 /* A quarter turn lays the media and its controls out in the pane's swapped axes, then turns them upright. */
 .editor-media.rotated :is(.editor-media-zoom, .editor-media-chrome) {
-  width: 100cqh;
-  height: 100cqw;
+  --width: calc(100cqh * var(--zoom));
+  --height: calc(100cqw * var(--zoom));
   transform: rotate(90deg);
 }
 
@@ -526,20 +529,24 @@ button.editor-review-action:not(:disabled):hover {
   accent-color: var(--accent);
 }
 
-/* `zoom` enlarges the natural size and the limits enlarge the fit, which keeps the picture's proportions. Never
-   `object-fit: contain`: WebKitGTK squeezes a picture whose box height times natural width passes 2²⁵. */
+/* The picture's own box has its proportions, never `object-fit: contain`: WebKitGTK squeezes a picture whose box
+   height times natural width passes 2²⁵. */
 .editor-media-content {
   flex: none;
-  max-width: calc(100% * var(--zoom));
-  max-height: calc(100% * var(--zoom));
   object-fit: fill;
-  zoom: var(--zoom);
   -webkit-user-drag: none;
 }
 
-/* A video fills the pane however small it is, so its natural size always counts as past the limits. */
+/* The zoomed box limits an image, and `zoom` enlarges the natural size it stops at. */
+img.editor-media-content {
+  max-width: 100%;
+  max-height: 100%;
+  zoom: var(--zoom);
+}
+
+/* A video fills the zoomed box however small it is, like fullscreen playback. */
 video.editor-media-content {
-  zoom: 1000;
+  width: min(100%, var(--height) * var(--aspect));
 }
 
 /* The pane's loud non-media states: loading, too-large, read failure, deletion. */

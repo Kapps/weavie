@@ -10,8 +10,8 @@ const KEY_STEP = 1.25;
 const DRAG_SLOP = 4;
 
 /**
- * Pan/zoom over `frame`, whose content is centered at 1×: bind `handlers` to it, and `style()` to a box around the
- * content, which sizes itself by `--zoom`. A CSS scale would blur on Linux (see src/web/AGENTS.md).
+ * Pan/zoom over `frame`, whose content is centered at 1×: bind `handlers` to it, and `style()` to the box around the
+ * content, which grows by `--zoom`. A CSS scale would blur on Linux (see src/web/AGENTS.md).
  */
 export function createPanZoom(frame: () => HTMLElement) {
   const [scale, setScale] = createSignal(1);

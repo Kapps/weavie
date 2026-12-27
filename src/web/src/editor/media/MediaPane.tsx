@@ -214,6 +214,9 @@ export default function MediaPane(props: {
                 preload="metadata"
                 autoplay={autoplay()}
                 playsinline
+                onResize={({ currentTarget: { style, videoWidth, videoHeight } }) =>
+                  style.setProperty("--aspect", `${videoWidth / videoHeight}`)
+                }
                 onLoadedMetadata={loaded}
                 onError={failed}
               />

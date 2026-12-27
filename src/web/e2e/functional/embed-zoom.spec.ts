@@ -98,23 +98,36 @@ test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape,
   await expect(lightbox).toHaveCount(0);
 });
 
-test("an image in a <picture> zooms from its natural size, whatever width its author gave it", async ({
+// The author's width is dropped, and an SVG with no size of its own takes the viewer's.
+test("an image in a <picture> and an SVG with only a viewBox both zoom by the whole factor", async ({
   page,
   weavie,
 }) => {
+  const vector = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect width="100" height="50"/></svg>',
+  ).toString("base64");
   await writeFile(
     join(weavie.workspace, "picture.md"),
-    `<picture><img alt="pictured" width="10%" src="${ZOOM_IMAGE_SRC}"></picture>\n`,
+    `<picture><img alt="pictured" width="10%" src="${ZOOM_IMAGE_SRC}"></picture>\n\n<img alt="vector" src="data:image/svg+xml;base64,${vector}">\n`,
   );
   await openFile(page, "picture.md");
   await page.locator(".editor-preview-toggle").click();
   const preview = page.locator(".editor-preview-body");
   await preview.getByAltText("pictured").hover();
-  await preview.locator(".embed-zoom-btn").click();
+  await preview.locator(".embed-zoom-btn").first().click();
   const image = page.locator(".embed-lightbox img");
   await expect.poll(() => image.boundingBox()).toMatchObject({ width: 200, height: 80 });
   await page.keyboard.press("+");
   await expect.poll(() => image.boundingBox()).toMatchObject({ width: 250, height: 100 });
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".embed-lightbox-count")).toHaveText("2 / 2 (←/→)");
+  const width = async () => (await image.boundingBox())!.width;
+  await expect.poll(width).toBeGreaterThan(300);
+  const fitted = await width();
+  for (let press = 0; press < 10; press++) await page.keyboard.press("+");
+  await expect(page.locator(".embed-lightbox-count")).toContainText("8.0×");
+  await expect.poll(async () => (await width()) / fitted).toBeCloseTo(8, 2);
 });
 
 test("a fullscreen preview outlives zooming an image whose author wrote Weavie's own pane mark", async ({

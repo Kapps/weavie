@@ -169,6 +169,19 @@ test("double-click zoom leaves a paused, ended or playing video as it was", asyn
   await expect.poll(async () => (await state()).paused).toBe(false);
 });
 
+// A video far smaller than the screen it fills still reaches the full factor.
+test("a tiny video zooms to 8× on a 4K screen", async ({ page }) => {
+  await openFile(page, "clip.webm");
+  const pane = page.locator(".editor-media");
+  await page.setViewportSize({ width: 3840, height: 2160 });
+  await pane.getByRole("button", { name: "Fullscreen" }).click();
+  await expect.poll(async () => (await renderedFit(pane)).fillsAnAxis).toBe(true);
+  expect((await pane.boundingBox())!.height).toBe(2160);
+  await pane.focus();
+  for (let press = 0; press < 10; press++) await page.keyboard.press("+");
+  await expect.poll(() => zoomView(pane)).toEqual({ ...FITTED, scale: 8 });
+});
+
 // The pane's own playback bar plays, pauses, and seeks at 1×, zoomed, and rotated; fullscreen keeps the rotation.
 test("a video tab plays through its own controls, zoomed and rotated, and fullscreen keeps the turn", async ({
   page,
@@ -213,11 +226,12 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   const middle = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
   await page.mouse.move(middle.x, middle.y);
   await page.mouse.down();
-  await page.mouse.move(middle.x + 60, middle.y + 20, { steps: 4 });
+  await page.mouse.move(middle.x + 60, middle.y + 60, { steps: 4 });
   await page.mouse.up();
   expect((await zoomView(pane)).x - before.x).toBeCloseTo(60, 0);
   expect(await paused()).toBe(true);
-  await video.click();
+  // The bar the drag pulled into view plays it like the rest.
+  await pane.click({ position: { x: 40, y: 30 } });
   await expect.poll(paused).toBe(false);
   await video.click();
   await expect.poll(paused).toBe(true);

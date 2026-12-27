@@ -34,13 +34,14 @@
   overflow: hidden;
 }
 
-/* A drag pan moves this box; its embed grows by --zoom (pan-zoom.ts). */
+/* Zooming grows this box and a drag pan moves it (pan-zoom.ts). */
 .embed-lightbox-zoom {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
+  flex: none;
+  width: calc(100% * var(--zoom));
+  height: calc(100% * var(--zoom));
 }
 
 .embed-lightbox-zoom > * {
@@ -59,14 +60,14 @@
 /* A raster image keeps its aspect and a natural resolution cap, which zooms with it; a Mermaid clone (inline
    size caps stripped by zoomClone) is vector, so it scales to fill. */
 .embed-lightbox-body img {
-  max-width: calc(100% * var(--zoom));
-  max-height: calc(100% * var(--zoom));
+  max-width: 100%;
+  max-height: 100%;
   zoom: var(--zoom);
 }
 
 .embed-lightbox-body .mermaid-rendered {
-  width: calc(100% * var(--zoom));
-  height: calc(100% * var(--zoom));
+  width: 100%;
+  height: 100%;
 }
 
 .embed-lightbox-body .mermaid-rendered svg {

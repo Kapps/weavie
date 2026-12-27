@@ -5,6 +5,7 @@ import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 
 const runRow = "workflow-run";
 const visitRow = "workflow-visit";
+const questionRow = "workflow-question";
 const runEndRow = "workflow-run-end";
 
 /** Whether `visit` does work itself: a stage or a task. */
@@ -29,7 +30,8 @@ export function isWorkflowPrompt(message: AgentPaneUpdate): boolean {
 /**
  * One conversation's workflow rail as the transcript walks it in journal order: the run's title and each stage's row
  * where it is first reached, and the span every row falls in. A stage in this conversation owns every row from its own
- * turn to the next stage's or the run's end; a boundary inside a turn waits for the turn's end, so a turn is never split.
+ * turn to the next stage's or the run's end; a boundary inside a turn waits for the turn's end, so a turn is only split
+ * where it goes on to ask a question, which is the asked visit's from there as it is when it has a turn of its own.
  * Rows are owned by where they fall, not by what they are, so a new kind of row folds with its stage by construction.
  */
 export class AgentWorkflowExtents {
@@ -42,6 +44,7 @@ export class AgentWorkflowExtents {
   // Rows reached during a turn, shown once it completes so they never split its prompt from its reply.
   private waiting: AgentPaneUpdate[] = [];
   private endsWithTurn = false;
+  private asks = false;
   private inTurn = false;
   // A BTW card asked outside every span of a running run is in the stage reached last when that stage has not spoken
   // here, as one working in its own conversation never does; else in the next stage to start.
@@ -81,7 +84,11 @@ export class AgentWorkflowExtents {
   enter(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] {
     const opened: AgentTranscriptEntry[] = [];
     const origin = message.origin?.kind === "workflow" ? message.origin : null;
-    if (origin !== null && isWorkflowPrompt(message)) {
+    if (message.type === questionRow) {
+      this.asks = this.inTurn;
+      this.reachWaiting(sequence, opened);
+    }
+    if (origin !== null && (message.type === questionRow || isWorkflowPrompt(message))) {
       this.title(origin.run, sequence, opened);
       const key = origin.visit > 0 ? visitKey(origin.run, origin.visit) : null;
       if (origin.purpose === "stage" && key !== null) this.stage(key, sequence, opened);
@@ -127,17 +134,19 @@ export class AgentWorkflowExtents {
     this.inTurn = false;
     if (this.endsWithTurn) this.span = null;
     this.endsWithTurn = false;
+    this.asks = false;
     const opened: AgentTranscriptEntry[] = [];
-    for (const row of this.waiting) this.reach(row, sequence, opened);
-    this.waiting = [];
+    this.reachWaiting(sequence, opened);
     return opened;
   }
 
   /** Puts `row` in the span the walk is in, unless it is never in a stage; a BTW card outside every span waits for the next stage. */
   own(row: AgentTranscriptEntry): void {
     if (isUnowned(row)) return;
-    if (this.span !== null) row.visit = this.span;
-    else if (row.kind !== "aside" || !this.running) return;
+    if (this.span !== null) {
+      row.visit = this.span;
+      if (this.asks) row.asked = true;
+    } else if (row.kind !== "aside" || !this.running) return;
     else if (this.upcoming !== null) row.visit = this.upcoming;
     else this.between.push(row);
   }
@@ -155,6 +164,11 @@ export class AgentWorkflowExtents {
       if (stage !== undefined && item.kind === "findings")
         stage.findingCount! += item.findingRows?.length ?? 0;
     }
+  }
+
+  private reachWaiting(sequence: number, opened: AgentTranscriptEntry[]): void {
+    for (const row of this.waiting) this.reach(row, sequence, opened);
+    this.waiting = [];
   }
 
   private reach(row: AgentPaneUpdate, sequence: number, opened: AgentTranscriptEntry[]): void {

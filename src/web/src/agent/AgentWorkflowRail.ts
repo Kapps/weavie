@@ -1,4 +1,5 @@
 import type { AgentWorkflowVisitRow } from "../bridge";
+import { findingRowsOf } from "./AgentPaneBlocks";
 import type {
   AgentRailFrame,
   AgentTranscriptEntry,
@@ -29,8 +30,9 @@ export interface AgentWorkflowRailView {
 
 /**
  * The stages that may fold: each finished one a later stage has started after, a group deciding its `if` included, or
- * any finished one once its run ended; and each decision a group no longer waits on. A skipped stage folds only the
- * question and answer that skipped it, when it had one.
+ * whose group has asked its question since, or any finished one once its run ended; and each decision a stage has
+ * started after, or any once its run ended. A skipped stage folds only the question and answer that skipped it, when it
+ * had one.
  */
 export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<string> {
   const ended = new Set(
@@ -41,9 +43,11 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
         : [],
     ),
   );
-  const visits = entries.flatMap((entry) =>
-    entry.kind === "stage" && entry.workflowVisit ? [entry.workflowVisit] : [],
-  );
+  const at = new Map<AgentWorkflowVisitRow, number>();
+  entries.forEach((entry, index) => {
+    if (entry.kind === "stage" && entry.workflowVisit) at.set(entry.workflowVisit, index);
+  });
+  const visits = [...at.keys()];
   const stamped = new Set(
     entries.flatMap((entry) => (entry.visit === undefined ? [] : [entry.visit])),
   );
@@ -57,18 +61,28 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
     const parent = visitKey(visit.run, visit.parent);
     if (visit.parent !== 0) last.set(parent, Math.max(last.get(parent) ?? 0, last.get(key)!));
   }
+  const decisions = [...new Set(railDecisions(entries, holdingVisits(entries)).values())];
+  const asked = (visit: AgentWorkflowVisitRow) =>
+    decisions.some(
+      (decision) =>
+        decision.visit.run === visit.run &&
+        decision.visit.id < visit.id &&
+        decision.first > at.get(visit)!,
+    );
   const stages = visits
     .filter(
       (visit) =>
         finished(visit) &&
         (visit.state !== "skipped" || stamped.has(keyOf(visit))) &&
-        (ended.has(visit.run) || (latest.get(visit.run) ?? 0) > last.get(keyOf(visit))!),
+        (ended.has(visit.run) ||
+          (latest.get(visit.run) ?? 0) > last.get(keyOf(visit))! ||
+          asked(visit)),
     )
     .map(keyOf);
-  const decisions = [...new Set(railDecisions(entries, holdingVisits(entries)).values())]
-    .filter((decision) => !decision.live)
+  const answered = decisions
+    .filter((decision) => decision.passed || ended.has(decision.visit.run))
     .map((decision) => decision.key);
-  return new Set([...stages, ...decisions]);
+  return new Set([...stages, ...answered]);
 }
 
 /** A turn of stage `visit`'s own conversation, kept apart from main's turns, whose ids it may share. */
@@ -135,6 +149,7 @@ export function composeRail(
     return visit === undefined || visit.parent === 0 ? null : visitKey(visit.run, visit.parent);
   };
   const folded = (key: string) => view.folded.has(key) && !view.opened.has(key);
+  const concealed = (key: string) => folded(key) || hidden(key);
   const hidden = (key: string): boolean => {
     for (let up = holder(key); up !== null; up = holder(up)) if (folded(up)) return true;
     return false;
@@ -178,6 +193,24 @@ export function composeRail(
     entries.push(frame === undefined ? entry : decorate(entry, { railFrame: frame }));
   };
 
+  // A question closes the step before its row, whose findings then head the question's box: the answer rests on them.
+  const addFindings = (
+    asking: AgentWorkflowVisitRow,
+    index: number,
+    frame: AgentRailFrame | undefined,
+  ): void => {
+    const step = snapshot.entries
+      .slice(0, index)
+      .flatMap(({ workflowVisit }) => (workflowVisit === undefined ? [] : [workflowVisit]))
+      .findLast((visit) => visit.state !== "skipped" && !holding.has(keyOf(visit)));
+    if (step === undefined || step.run !== asking.run || !concealed(keyOf(step))) return;
+    for (const row of owned.get(keyOf(step)) ?? []) {
+      const entry = snapshot.entries[row]!;
+      if (entry.findingRows)
+        add(decorate(entry, { visit: keyOf(asking), asked: true }), false, frame);
+    }
+  };
+
   const drawStage = (entry: AgentTranscriptEntry, index: number): void => {
     const visit = entry.workflowVisit!;
     const key = keyOf(visit);
@@ -208,7 +241,8 @@ export function composeRail(
       decorate(entry, {
         railDepth: depth(key),
         railState: drawn,
-        ...(label ? { railLabel: true } : {}),
+        // Its own rows are its decisions, which carry their marks.
+        ...(label ? { railLabel: true, fromYou: 0, findingCount: 0 } : {}),
         ...(content ? {} : { railEmpty: true }),
         ...(content && view.folded.has(key) ? { railFold: key } : {}),
       }),
@@ -216,6 +250,9 @@ export function composeRail(
       frame,
     );
     if (drawn === "folded") return;
+    const first = owned.get(key)?.[0];
+    if (!label && first !== undefined && snapshot.entries[first]!.asked)
+      addFindings(visit, index, frame);
     for (const row of early) add(snapshot.entries[row]!, remainingPending.delete(row), frame);
     if (conversation === null) return;
     // A stage working elsewhere brings its conversation's rows in after its own while they show.
@@ -227,12 +264,15 @@ export function composeRail(
 
   const drawDecision = (decision: RailDecision, index: number): AgentRailFrame | null => {
     const group = rows.get(decision.group)!;
-    const visit = group.workflowVisit!;
-    if (folded(decision.group) || hidden(decision.group)) return null;
+    const { visit } = decision;
+    if (concealed(decision.group)) return null;
     const id = `${group.id}#${decision.key.slice(decision.key.indexOf("#") + 1)}`;
     const drawn = state(decision.key, decision.live);
-    const frame: AgentRailFrame = { head: id, tone: decision.live ? tone(visit) : "past" };
-    if (decision.first === index)
+    // Waiting on the user it is framed like any open step; its head says it needs them.
+    const waits = decision.live && visit.state !== "asking";
+    const frame: AgentRailFrame = { head: id, tone: waits ? tone(visit) : "past" };
+    if (decision.first === index) {
+      const own = snapshot.entries.filter((_, row) => decisions.get(row) === decision);
       add(
         decorate(group, {
           id,
@@ -241,13 +281,15 @@ export function composeRail(
           railAnswer: decision.latest && !decision.live ? visit.reason : "",
           railDepth: depth(decision.group) + 1,
           railState: drawn,
-          fromYou: 0,
-          findingCount: 0,
+          fromYou: own.filter((row) => row.submissionId !== undefined && !row.fromPeer).length,
+          findingCount: findingRowsOf(own).length,
           ...(view.folded.has(decision.key) ? { railFold: decision.key } : {}),
         }),
         false,
         drawn === "folded" ? undefined : frame,
       );
+      if (drawn !== "folded") addFindings(visit, index, frame);
+    }
     return drawn === "folded" ? null : frame;
   };
 
@@ -261,7 +303,7 @@ export function composeRail(
       const frame = drawDecision(decision, index);
       if (frame !== null) add(entry, remainingPending.delete(index), frame);
       else undrawn.push(entry);
-    } else if (index >= at.get(key)! && !folded(key) && !hidden(key))
+    } else if (index >= at.get(key)! && !concealed(key))
       add(entry, remainingPending.delete(index), frames.get(key));
     else if (index >= at.get(key)! && (entry.kind === "request" || entry.afterAnswer))
       undrawn.push(entry);

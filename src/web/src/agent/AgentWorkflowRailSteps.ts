@@ -37,8 +37,11 @@ export const decisionGroup = (key: string): string | null =>
 export interface RailDecision {
   key: string;
   group: string;
+  visit: AgentWorkflowVisitRow;
   first: number;
-  /** Whether the group still waits on it: no stage of its run has started since. */
+  /** Whether a stage of its run has started since. */
+  passed: boolean;
+  /** Whether the group still waits on it. */
   live: boolean;
   /** Whether it is the group's latest decision, the one the group's recorded answer is to. */
   latest: boolean;
@@ -75,7 +78,9 @@ export function railDecisions(
       const decision = {
         key: decisionKey(group, nth),
         group,
+        visit,
         first: index,
+        passed: false,
         live: false,
         latest: true,
       };
@@ -85,8 +90,8 @@ export function railDecisions(
     last.set(byIndex.get(index)!.key, index);
   });
   for (const decision of new Set(byIndex.values())) {
-    const visit = visits.get(decision.group)!;
-    decision.live = !finished(visit) && (lastStage.get(visit.run) ?? 0) < last.get(decision.key)!;
+    decision.passed = lastStage.get(decision.visit.run)! > last.get(decision.key)!;
+    decision.live = !finished(decision.visit) && !decision.passed;
   }
   return byIndex;
 }

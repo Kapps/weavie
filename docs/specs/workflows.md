@@ -491,14 +491,15 @@ confidence policy. This change adds no Jev or OpenAI provider.
 
 Every question reaches the user through the agent. A question asked as a stage completes rides the `completeStage`
 reply; any other (a model decision handed over, an `if`, one reached by an answer, resume, or jump) is a turn the run
-owes the agent, retired like a stage's. Both carry one instruction: when `workflow.openReviewItem` is on, the agent
-opens the main file the question is about with `openFile`, `preview: true`, `rendered: true`, and `focus: true`, and links any others
-in its reply. `rendered` shows a file's rendered view when it has one (Markdown, HTML, SVG); any other file shows its source.
-Stages that just run and decisions the model answers open nothing, and workflow authors write nothing for this.
-The preview tab is reused across opens. `openFile` lands in the agent's own session: in a session the user isn't
-viewing, the tab waits there and shows when they switch to it. In the session they are viewing, `focus: true`
-selects the requested tab and focuses the editor, including when another tab is being edited. Without `focus`,
-`openFile` preserves keyboard focus and only adds the tab while the user is typing in the editor.
+owes the agent, retired like a stage's. Both tell the agent that the user may be reading the question on its own, with
+earlier stages' replies and findings folded out of view. When `workflow.openReviewItem` is on, both also tell it to
+open the main file the question is about with `openFile`, `preview: true`, `rendered: true`, and `focus: true`, and
+link any others in its reply. `rendered` shows a file's rendered view when it has one (Markdown, HTML, SVG); any other
+file shows its source. Stages that just run and decisions the model answers open nothing, and workflow authors write
+nothing for this. The preview tab is reused across opens. `openFile` lands in the agent's own session: in a session
+the user isn't viewing, the tab waits there and shows when they switch to it. In the session they are viewing,
+`focus: true` selects the requested tab and focuses the editor, including when another tab is being edited. Without
+`focus`, `openFile` preserves keyboard focus and only adds the tab while the user is typing in the editor.
 
 ## Continuation
 
@@ -562,15 +563,16 @@ decisions are in [workflow-run-rail](workflow-run-rail/design.md); the behaviors
 - **Questions for the user are a conversation, not cards.** The agent asks in its own words, the user replies however
   they like, and the agent relays the chosen answer and any feedback through `weavie.workflow.answer`. The stage
   block tells the agent never to answer for the user.
-- **Rail** — after the prompt that started it, the run is a title row and a row per stage visit on one line: the stage,
-  what it came to (the first line of its completion summary, skipped, or why it paused) and how long it took, nested
-  under the groups and task lists holding it. The turns Weavie sends are never drawn as prompts, and a stage in its own
-  conversation is drawn after its row instead of as a card. A finished stage folds to its row once a later stage
-  starts, unless the reader is scrolled away from the bottom; clicking opens it in a frame. Pending questions from a
-  folded stage name their source and stay actionable in journal order. Choosing an option leaves a compact row with
-  the question, answer and source stage. Opening it shows the original options. A late answer and the agent’s replies
-  stay together where the user answered, even when both stages fold. A question closed when its
-  workflow ends shows why it can no longer be answered.
+- **Rail** — after the prompt that started it, the run is a title row and a row per stage visit on one line: the
+  stage, what it came to (the first line of its completion summary, skipped, or why it paused) and how long it took,
+  nested under the groups and task lists holding it. The turns Weavie sends are never drawn as prompts, and a stage in
+  its own conversation is drawn after its row instead of as a card. A finished stage folds to its row once a later
+  stage starts or its group asks a question about it, whose box then carries the findings the stage pinned, unless the
+  reader is scrolled away from the bottom; clicking opens it in a frame. Pending questions from a folded stage name
+  their source and stay actionable in journal order. Choosing an option leaves a compact row with the question, answer
+  and source stage. Opening it shows the original options. A late answer and the agent’s replies stay together where
+  the user answered, even when both stages fold. A question closed when its workflow ends shows why it can no longer
+  be answered.
   `agent.foldWorkflowStages` turns folding off. Rewind and `/clear` cut the conversation, never the run, whose rows are
   recorded again after the cut.
 - **Agent pane header** — a bar of a block per stage with work (a task list's tasks as smaller blocks), coloured done,

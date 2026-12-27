@@ -10,6 +10,7 @@ import {
   visibleTranscript,
   workLine,
 } from "./AgentUpdatePresentation";
+import { stageTurn } from "./AgentWorkflowRail";
 
 interface AgentRow {
   entry: AgentTranscriptEntry;
@@ -60,16 +61,23 @@ export function createTurnPresentation(
       return turn;
     };
     let current = "";
+    // The question a turn goes on to ask is in a box of its own, so its work has a line of its own there.
+    const latest = new Map<string, string>();
     for (const entry of snapshot.entries) {
       const id = entry.turnId ?? (entry.turnStart ? entry.id : current);
       if (!entry.conversation && !isPendingRequest(entry)) current = id;
-      group(id).entries.push(entry);
+      const part = entry.asked ? stageTurn(entry.visit!, id) : id;
+      latest.set(id, part);
+      group(part).entries.push(entry);
     }
     for (const read of agents) {
       const agent = read();
       group(agent.entry.turnId ?? "").agents.push(agent);
     }
-    if (live !== null) group(live.turnId ?? current).working = live;
+    if (live !== null) {
+      const id = live.turnId ?? current;
+      group(latest.get(id) ?? id).working = live;
+    }
     const pending = new Set(snapshot.pendingRowIndexes.map((index) => snapshot.entries[index]!.id));
     const shown = new Map(snapshot.entries.map((entry) => [entry.id, entry]));
     const insert = new Map<number, AgentTranscriptEntry[]>();

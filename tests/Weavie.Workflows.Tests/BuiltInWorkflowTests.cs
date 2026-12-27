@@ -175,6 +175,7 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		string put = WorkflowStageBlock.PutToUser(run, Definition("spec-driven"), Environment());
 		Assert.Contains("The workflow always asks the user this.\n- approve (goes to stage \"implement\")\n- revise (reopens this stage)\n", put, StringComparison.Ordinal);
 		Assert.DoesNotContain("Open with one line", put, StringComparison.Ordinal);
+		Assert.Contains("earlier stages' replies and findings can be folded out of view", put, StringComparison.Ordinal);
 		run = _machine.Answer(run, "approve", "").Run;
 		Assert.Equal("implement 1/2", run.Path());
 

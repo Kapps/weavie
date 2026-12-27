@@ -62,7 +62,7 @@ export function unseenFindingRow(
 export function createFindingNavigation(
   session: ClientSession,
   transcript: Accessor<AgentTranscriptSnapshot>,
-  openStagePath: (visit: string) => void,
+  openHolder: (entry: AgentTranscriptEntry) => void,
 ) {
   const cards = createMemo(() => transcript().entries.filter((entry) => entry.findingRows));
   const rows = createMemo(() => findingRowsOf(transcript().entries));
@@ -96,7 +96,7 @@ export function createFindingNavigation(
 
   const focusCard = (shown: AgentTranscriptEntry) =>
     batch(() => {
-      if (shown.visit !== undefined) openStagePath(shown.visit);
+      openHolder(shown);
       setReveal({ id: shown.id, automatic: false });
       setFocusOwed(shown.id);
     });

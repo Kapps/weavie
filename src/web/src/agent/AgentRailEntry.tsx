@@ -46,7 +46,7 @@ const plural = (count: number, one: string): string => `${count} ${one}${count =
 /** What a stage's row says it came to: its summary's outcome, or where it stands while it has none. */
 function outcome(entry: AgentTranscriptEntry): string {
   const visit = entry.workflowVisit!;
-  if (entry.railDecision) return entry.railAnswer ?? "";
+  if (entry.railDecision && entry.railState !== "live") return entry.railAnswer ?? "";
   switch (visit.state) {
     case "done":
       return visit.kind === "list" && entry.railEmpty ? "none" : headline(visit.summary);

@@ -143,6 +143,7 @@ public sealed partial class McpServer {
 		string reply;
 		try {
 			reply = (stage ?? throw new WorkflowException("This conversation does not own an open workflow stage.")).Complete(args.TryGetProperty("outputs", out var outputs) ? outputs : default, summary);
+			await _workflows.RecordedAsync().ConfigureAwait(false);
 		} catch (WorkflowException ex) {
 			await SendToolErrorAsync(responder, idRaw, ex.Message, ct).ConfigureAwait(false);
 			return;

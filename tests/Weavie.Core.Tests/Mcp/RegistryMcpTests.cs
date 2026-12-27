@@ -45,7 +45,7 @@ public sealed partial class RegistryMcpTests : IDisposable {
 			new UnusedDecider(), new WorkflowFileReader(new LocalFileSystem()), port,
 			WeavieWorkflows.Environment(_workflowSettings ??= NewStore(), _dir.Path, id => _dir.Combine("documents", id)));
 		_runners.Add(runner);
-		return new SessionWorkflowRegistry(catalog, runner, _roles);
+		return new SessionWorkflowRegistry(catalog, runner, _roles, () => Task.CompletedTask);
 	}
 
 	[Fact]

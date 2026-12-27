@@ -81,7 +81,7 @@ public sealed class WorkflowAdapterTests : IDisposable {
 	[Fact]
 	public void SessionRegistryRoutesToItsRunnerAndErrorsWithoutARun() {
 		using var runner = Runner();
-		var registry = new SessionWorkflowRegistry(Catalog(), runner, new WorkflowRoleStore(new InMemoryFileSystem(), "/config/workflow-roles.json"));
+		var registry = new SessionWorkflowRegistry(Catalog(), runner, new WorkflowRoleStore(new InMemoryFileSystem(), "/config/workflow-roles.json"), () => Task.CompletedTask);
 		Assert.Null(registry.CaptureStageCall());
 		runner.Start("flow", Json("{}"));
 		var call = registry.CaptureStageCall();

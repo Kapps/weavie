@@ -64,7 +64,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		var step = entry is not null ? EndEntry(run, entry, values) : Advance(Store(run, sits, stage, values), sits, stage);
 		// A main-conversation caller receives its question in the completion reply; independent work reports to main.
 		return new WorkflowCompletion(!inMain || step.Run.Phase != WorkflowPhase.Asking ? step : new WorkflowStep(
-			step.Run with { Kickoff = null }, [.. step.Effects.Where(e => e is not WorkflowEffect.Kickoff)]), []);
+			step.Run with { Kickoff = null, Asked = step.Run.Asked! with { InReply = true } }, [.. step.Effects.Where(e => e is not WorkflowEffect.Kickoff)]), []);
 	}
 
 	/// <summary>The agent can't finish the current stage.</summary>

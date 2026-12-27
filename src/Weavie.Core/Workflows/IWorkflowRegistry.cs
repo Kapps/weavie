@@ -23,6 +23,9 @@ public interface IWorkflowRegistry {
 	/// <summary>Captures the exact stage visit and round for a tool call admitted from main.</summary>
 	WorkflowStageCall? CaptureStageCall();
 
+	/// <summary>Completes once the run as it now stands is in the session's conversation, so what the agent says next comes after it.</summary>
+	Task RecordedAsync();
+
 	/// <summary>The user's saved workflow roles.</summary>
 	IReadOnlyList<WorkflowRoleAssignment> Roles();
 
@@ -46,14 +49,16 @@ public static class WorkflowRegistry {
 
 		public WorkflowStageCall? CaptureStageCall() => null;
 
+		public Task RecordedAsync() => Task.CompletedTask;
+
 		public IReadOnlyList<WorkflowRoleAssignment> Roles() => throw Error();
 
 		private static ToolUnavailableException Error() => new("Workflows are not available.");
 	}
 }
 
-/// <summary>A session's registry: its catalog, its live run, and the user's roles.</summary>
-public sealed class SessionWorkflowRegistry(WorkflowCatalog catalog, WorkflowRunner runner, WorkflowRoleStore roles) : IWorkflowRegistry {
+/// <summary>A session's registry: its catalog, its live run, the user's roles, and how the run is recorded in the conversation.</summary>
+public sealed class SessionWorkflowRegistry(WorkflowCatalog catalog, WorkflowRunner runner, WorkflowRoleStore roles, Func<Task> record) : IWorkflowRegistry {
 	/// <inheritdoc/>
 	public IReadOnlyList<WorkflowCatalogEntry> List() => catalog.List();
 
@@ -71,6 +76,9 @@ public sealed class SessionWorkflowRegistry(WorkflowCatalog catalog, WorkflowRun
 
 	/// <inheritdoc/>
 	public WorkflowStageCall? CaptureStageCall() => runner.CaptureStageCall();
+
+	/// <inheritdoc/>
+	public Task RecordedAsync() => record();
 
 	/// <inheritdoc/>
 	public IReadOnlyList<WorkflowRoleAssignment> Roles() => roles.All();

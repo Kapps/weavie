@@ -4,7 +4,7 @@ import type { AgentConversationProjection } from "./AgentConversationProjection"
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { visitKey } from "./AgentWorkflowExtents";
 import { type AgentWorkflowRailView, composeRail, foldableStages } from "./AgentWorkflowRail";
-import { decisionGroup } from "./AgentWorkflowRailSteps";
+import { decisionGroup, holdingVisits, railDecisions } from "./AgentWorkflowRailSteps";
 
 /** A pane's workflow rail: which stages are folded and opened, and main's transcript with the rail drawn over it. */
 export interface AgentWorkflowRailState {
@@ -14,8 +14,8 @@ export interface AgentWorkflowRailState {
   raw: Accessor<AgentTranscriptSnapshot>;
   /** Holds back stages that become foldable while the reader has scrolled away, until they return. */
   holdFolds(held: boolean): void;
-  /** Opens stage `visit` with the groups holding it, folding any other opened one, and returns its stage row id. */
-  openStagePath(visit: string): string | undefined;
+  /** Opens the stage or decision that holds `entry`, folding any other opened one, unless `entry` is drawn already. */
+  openHolder(entry: AgentTranscriptEntry): void;
   /** Opens stage `visit` (`run/visit`) and the groups holding it, and asks the pane to show its row. */
   revealStage(visit: string): boolean;
   /** The stage row the pane was asked to show, once; null when none was. */
@@ -85,24 +85,25 @@ export function createWorkflowRailState(
     setOpened(new Set(path.filter((step) => folded().has(step))));
   };
 
-  const openStagePath = (visit: string): string | undefined => {
-    const rows = visitRows();
-    const row = rows.get(visit);
-    if (row === undefined) return undefined;
-    open(visit, rows);
-    return row.id;
-  };
-
   return {
-    openStagePath,
+    openHolder(entry) {
+      if (entry.visit === undefined || transcript().entryIndexes.has(entry.id)) return;
+      const { entries, entryIndexes } = main.rawTranscript();
+      const decision = railDecisions(entries, holdingVisits(entries)).get(
+        entryIndexes.get(entry.id)!,
+      );
+      open(decision?.key ?? entry.visit, visitRows());
+    },
     transcript,
     raw,
     holdFolds: setFoldsHeld,
     revealStage(visit) {
       return batch(() => {
-        const id = openStagePath(visit);
-        if (id === undefined) return false;
-        setReveal(id);
+        const rows = visitRows();
+        const row = rows.get(visit);
+        if (row === undefined) return false;
+        open(visit, rows);
+        setReveal(row.id);
         return true;
       });
     },

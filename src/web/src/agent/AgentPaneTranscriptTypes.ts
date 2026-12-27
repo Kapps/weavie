@@ -127,6 +127,8 @@ export interface AgentTranscriptEntry {
   workflowVisit?: AgentWorkflowVisitRow;
   /** The workflow visit (`run/visit`) whose turns this entry belongs to. */
   visit?: string;
+  /** A row of the question a turn went on to ask, in the asked visit's box and not the one the turn worked in. */
+  asked?: true;
   /** On a stage's row: the prompts and steers the user sent during it. */
   fromYou?: number;
   /** On a stage's row: the findings pinned during it. */

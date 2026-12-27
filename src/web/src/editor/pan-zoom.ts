@@ -9,7 +9,13 @@ const KEY_STEP = 1.25;
 // A press must travel this far before it pans, so clicks and taps still reach the content (video controls).
 const DRAG_SLOP = 4;
 
-/** Pan/zoom over `frame`, whose content is centered at 1×: bind `handlers` to it and `transform()` to its content. */
+// The nearest whole device pixel: WebKitGTK blurs content whose own layer sits between pixels. Adding 0 drops -0.
+const snap = (value: number): number => Math.round(value * devicePixelRatio) / devicePixelRatio + 0;
+
+/**
+ * Pan/zoom over `frame`, whose content is centered at 1×: bind `handlers` to it, and `style()` to the box around the
+ * content, which grows by `--zoom`. A CSS scale would blur on Linux (see src/web/AGENTS.md).
+ */
 export function createPanZoom(frame: () => HTMLElement) {
   const [scale, setScale] = createSignal(1);
   const [offset, setOffset] = createSignal({ x: 0, y: 0 });
@@ -78,7 +84,7 @@ export function createPanZoom(frame: () => HTMLElement) {
   return {
     scale,
     panning,
-    transform: () => `translate(${offset().x}px, ${offset().y}px) scale(${scale()})`,
+    style: () => `--zoom: ${scale()}; translate: ${snap(offset().x)}px ${snap(offset().y)}px`,
     hint: () => (scale() > 1 ? `${scale().toFixed(1)}× — drag to pan, 0 resets` : ""),
     reset,
     zoomBy,

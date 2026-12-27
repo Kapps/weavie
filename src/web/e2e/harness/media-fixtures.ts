@@ -28,25 +28,8 @@ export function documentFullscreen(page: Page): Promise<boolean> {
   return page.evaluate(() => document.fullscreenElement === document.documentElement);
 }
 
-/** The media pane's live transform as a matrix (identity at the fitted, unrotated view). */
-export function zoomMatrix(pane: Locator): Promise<{ a: number; b: number; e: number; f: number }> {
-  return pane.locator(".editor-media-zoom").evaluate((element) => {
-    const { a, b, e, f } = new DOMMatrix(getComputedStyle(element).transform);
-    return { a, b, e, f };
-  });
-}
-
-/**
- * The rendered media picture against the pane: an image's transformed box, or the letterboxed picture inside a
- * video's box. A quarter turn fits it inside the pane, filling one axis unless that would enlarge an image past
- * its natural size (`natural`: its longer side is at natural size).
- */
-export async function renderedFit(pane: Locator): Promise<{
-  portrait: boolean;
-  fillsAnAxis: boolean;
-  fitsInside: boolean;
-  natural: boolean;
-}> {
+/** The rendered media picture against its pane, in screen pixels. */
+async function picture(pane: Locator) {
   const content = pane.locator(".editor-media-content");
   const [outer, box, media] = await Promise.all([
     pane.boundingBox(),
@@ -55,27 +38,59 @@ export async function renderedFit(pane: Locator): Promise<{
       const video = element instanceof HTMLVideoElement ? element : null;
       const image = element as HTMLImageElement;
       const turned = new DOMMatrix(getComputedStyle(element.parentElement!).transform).b !== 0;
-      return {
-        video: video !== null,
-        width: video?.videoWidth ?? image.naturalWidth,
-        height: video?.videoHeight ?? image.naturalHeight,
-        turned,
-      };
+      const size = [
+        video?.videoWidth ?? image.naturalWidth,
+        video?.videoHeight ?? image.naturalHeight,
+      ];
+      const [width, height] = turned ? size.reverse() : size;
+      return { video: video !== null, turned, width: width!, height: height! };
     }),
   ]);
   if (outer === null || box === null) throw new Error("media pane or content is not rendered");
-  let inner = { width: box.width, height: box.height };
-  if (media.video) {
-    const aspect = media.turned ? media.height / media.width : media.width / media.height;
-    const width = Math.min(box.width, box.height * aspect);
-    inner = { width, height: width / aspect };
-  }
+  const fit = Math.min(outer.width / media.width, outer.height / media.height);
+  return {
+    outer,
+    box,
+    drawn: box.width / media.width,
+    fitted: media.video ? fit : Math.min(1, fit),
+    ...media,
+  };
+}
+
+/** How far the media picture is zoomed past its fit and moved off the pane's center, and whether it is turned. */
+export async function zoomView(
+  pane: Locator,
+): Promise<{ scale: number; x: number; y: number; turned: boolean }> {
+  const { outer, box, drawn, fitted, turned } = await picture(pane);
+  // Past the 1/64px steps of layout; adding 0 turns -0 into 0, which `toEqual` tells apart.
+  const round = (value: number, places: number) => Number(value.toFixed(places)) + 0;
+  return {
+    scale: round(drawn / fitted, 2),
+    x: round(box.x + box.width / 2 - outer.x - outer.width / 2, 1),
+    y: round(box.y + box.height / 2 - outer.y - outer.height / 2, 1),
+    turned,
+  };
+}
+
+/** The unzoomed, unturned view. */
+export const FITTED = { scale: 1, x: 0, y: 0, turned: false };
+
+/**
+ * The rendered media picture against the pane. A quarter turn fits it inside the pane, filling one axis unless that
+ * would enlarge an image past its natural size (`natural`).
+ */
+export async function renderedFit(pane: Locator): Promise<{
+  portrait: boolean;
+  fillsAnAxis: boolean;
+  fitsInside: boolean;
+  natural: boolean;
+}> {
+  const { outer, box: inner, drawn, width, height } = await picture(pane);
   return {
     portrait: inner.height > inner.width,
     fillsAnAxis:
       Math.abs(inner.width - outer.width) < 1.5 || Math.abs(inner.height - outer.height) < 1.5,
     fitsInside: inner.width <= outer.width + 1.5 && inner.height <= outer.height + 1.5,
-    natural:
-      Math.abs(Math.max(inner.width, inner.height) - Math.max(media.width, media.height)) < 1.5,
+    natural: Math.abs(drawn - 1) * Math.max(width, height) < 1.5,
   };
 }

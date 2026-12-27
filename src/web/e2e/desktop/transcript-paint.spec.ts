@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
-import { windowEvent, withServer } from "./page";
+import { paintedBelow, windowEvent, withServer } from "./page";
 
 // WebKit can leave layers behind while layout stays right, so only the painted screen shows it.
 test("a change in the transcript's reserved height moves nothing on screen", async ({
@@ -14,16 +12,7 @@ test("a change in the transcript's reserved height moves nothing on screen", asy
   const done = Promise.withResolvers<void>();
   await withServer(
     async (req, res) => {
-      // The strip above the transcript takes a new colour with each change, so a shot holding it holds the change.
-      const marker = Buffer.from(req.url!.slice(1).repeat(100), "hex");
-      const path = info.outputPath(`${shots.length}.ppm`);
-      const markerAt = () => {
-        execFileSync("scrot", ["--overwrite", path]);
-        return readFileSync(path).lastIndexOf(marker);
-      };
-      await expect.poll(markerAt, { timeout: info.timeout }).toBeGreaterThan(0);
-      const screen = readFileSync(path);
-      shots.push(screen.subarray(screen.lastIndexOf(marker) + marker.length));
+      shots.push(await paintedBelow(req.url!.slice(1), info));
       res.end();
       if (shots.length === 6) done.resolve();
     },

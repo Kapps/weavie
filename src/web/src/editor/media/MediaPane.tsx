@@ -135,9 +135,11 @@ export default function MediaPane(props: {
   const clickPicture = (event: MouseEvent): void => {
     const undo = event.detail === 2 ? undoClick : undefined;
     undoClick = undefined;
-    // A pan captures the pointer, so the click that ends it targets the pane and never the video.
-    if (status() !== "ready" || !(event.target instanceof HTMLVideoElement)) return;
-    if (undo === undefined) undoClick = togglePlayback(event.target);
+    const playing = video();
+    // A pan captures the pointer, so the click that ends it targets the pane and never the picture's box.
+    const onPicture = (event.target as Element).closest(".editor-media-zoom") !== null;
+    if (status() !== "ready" || playing === undefined || !onPicture) return;
+    if (undo === undefined) undoClick = togglePlayback(playing);
     else undo();
   };
 
@@ -189,10 +191,7 @@ export default function MediaPane(props: {
         }
       }}
     >
-      <div
-        class="editor-media-zoom"
-        style={`transform: ${zoom.transform()}${rotated() ? " rotate(90deg)" : ""}`}
-      >
+      <div class="editor-media-zoom" style={zoom.style()}>
         <Show when={url()} keyed>
           {(src) => (
             <Show
@@ -215,6 +214,9 @@ export default function MediaPane(props: {
                 preload="metadata"
                 autoplay={autoplay()}
                 playsinline
+                onResize={({ currentTarget: { style, videoWidth, videoHeight } }) =>
+                  style.setProperty("--aspect", `${videoWidth / videoHeight}`)
+                }
                 onLoadedMetadata={loaded}
                 onError={failed}
               />

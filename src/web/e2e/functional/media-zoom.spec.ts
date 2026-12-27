@@ -166,6 +166,10 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   await expect.poll(paused).toBe(false);
   await page.keyboard.press(" ");
   await expect.poll(paused).toBe(true);
+  await video.click();
+  await expect.poll(paused).toBe(false);
+  await video.click();
+  await expect.poll(paused).toBe(true);
 
   await video.hover();
   await page.mouse.wheel(0, -300);
@@ -175,6 +179,20 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   await pause.click();
   await expect.poll(paused).toBe(true);
   expect(await zoomMatrix(pane)).toEqual(before);
+
+  // Dragging the zoomed video pans it; the click that ends the drag leaves playback alone.
+  const picture = (await pane.boundingBox())!;
+  const middle = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x + 60, middle.y + 20, { steps: 4 });
+  await page.mouse.up();
+  expect((await zoomMatrix(pane)).e - before.e).toBeCloseTo(60, 0);
+  expect(await paused()).toBe(true);
+  await video.click();
+  await expect.poll(paused).toBe(false);
+  await video.click();
+  await expect.poll(paused).toBe(true);
   await pane.focus();
   await page.keyboard.press("0");
 

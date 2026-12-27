@@ -30,7 +30,8 @@ export interface EditorPanePresence {
  * same layer as the Preview/Web overlays. The browser streams bytes directly from the workspace HTTP server.
  * The view zooms/pans (wheel, pinch, drag, +/-/0), rotates a quarter turn by laying the media out in the
  * pane's swapped axes, and goes fullscreen with its rotation intact; on a phone, rotating fills the screen.
- * Videos play through the pane's own controls. Failed reads and deletions render loudly in the pane.
+ * Videos play through the pane's own controls or a click on the picture. Failed reads and deletions render loudly
+ * in the pane.
  */
 export default function MediaPane(props: {
   session: ClientSession;
@@ -165,6 +166,12 @@ export default function MediaPane(props: {
       tabindex="0"
       ref={host}
       {...zoom.handlers}
+      onClick={(event) => {
+        // A pan captures the pointer, so the click that ends it targets the pane and never the video.
+        if (status() === "ready" && event.target instanceof HTMLVideoElement) {
+          togglePlayback(event.target);
+        }
+      }}
       onKeyDown={(event) => {
         if (
           !event.ctrlKey &&

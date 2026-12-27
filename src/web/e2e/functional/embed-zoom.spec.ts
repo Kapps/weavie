@@ -1,7 +1,10 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   activeSessionSlot,
   createSession,
   openFile,
+  promptCommand,
   runCommand,
   waitForSessionSwitch,
 } from "../harness/actions";
@@ -10,6 +13,7 @@ import { ZOOM_IMAGE_SRC } from "../harness/git-workspace";
 
 test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape, palette)", async ({
   page,
+  weavie,
 }) => {
   // zoom.md is seeded with an image (first) and a mermaid fence (second) — see git-workspace.ts.
   await openFile(page, "zoom.md");
@@ -51,9 +55,16 @@ test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape,
 
   await preview.getByRole("heading", { name: "Zoomables" }).click();
   await expect(preview.locator(".wv-preview-block-input")).toBeFocused();
-  await runCommand(page, "Zoom Embed");
+  await writeFile(
+    join(weavie.home, ".weavie", "keybindings.json"),
+    JSON.stringify([{ key: "alt+z", command: "weavie.editor.zoomEmbed" }]),
+  );
+  const zoomEmbed = await promptCommand(page, "Zoom Embed");
+  await expect(page.locator(".tb-omnibar-row", { hasText: "Zoom Embed" })).toContainText("Alt+Z");
+  await zoomEmbed();
   await expect(count).toHaveText("1 / 2 (←/→)");
-  await page.keyboard.press("ArrowRight");
+  // The command's own shortcut keeps stepping while the lightbox has the keys.
+  await page.keyboard.press("Alt+z");
   await expect(count).toHaveText("2 / 2 (←/→)");
 
   // Wheel zooms toward the cursor: the transform layer scales, the hint shows the factor. The cursor
@@ -179,6 +190,8 @@ test.describe("source docs", () => {
     const lightbox = page.locator(".embed-lightbox");
     await expect(lightbox.locator(".embed-lightbox-body img")).toBeVisible();
     await expect(lightbox.locator(".embed-lightbox-count")).toHaveText("1 / 2 (←/→)");
+    await expect(lightbox).toBeFocused();
+    await expect(page.locator(".editor-surface")).toHaveClass(/\bactive\b/);
     await page.keyboard.press("Escape");
     await expect(lightbox).toHaveCount(0);
   });

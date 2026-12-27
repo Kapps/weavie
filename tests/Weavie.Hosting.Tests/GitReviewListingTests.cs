@@ -13,7 +13,7 @@ public sealed class GitReviewListingTests {
 		var session = host.SelectedSession;
 		File.WriteAllText(Path.Combine(host.RepoRoot, "readme.txt"), "hello\nworld\n"); // the one real change
 		host.Bridge.Clear();
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		var changes = await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
 		return [.. changes.GetProperty("files").EnumerateArray()
 			.Select(f => $"{f.GetProperty("name").GetString()} +{f.GetProperty("added").GetInt32()} -{f.GetProperty("removed").GetInt32()}")];

@@ -583,16 +583,19 @@ public sealed partial class HostCore {
 		return execution;
 	}
 
-	private async Task<CommandResult> InvokeWebCommandAsync(
+	private static async Task<CommandResult> InvokeWebCommandAsync(
 		HostSession session,
 		string id,
 		string? argsJson,
 		CancellationToken ct) {
-		var result = await session.View.Feature("commands").RequestAsync(
+		var result = await session.View.Feature("commands").TryRequestAsync(
 			"run", WireJson.Default.CommandRequest, WireJson.Default.CommandWireResult,
 			CommandRequest.Of(id, argsJson),
 			ct).ConfigureAwait(false);
-		return FromWireResult(result);
+		return result is null
+			? CommandResult.Failure($"'{id}' runs in the window showing this session, and no window is showing it. "
+				+ "Ask the user to switch to this session first.")
+			: FromWireResult(result);
 	}
 
 	/// <summary>The vsix picker for the install-from-file theme command, or <c>null</c> when the host has no native dialogs.</summary>

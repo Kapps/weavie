@@ -1142,7 +1142,7 @@ test.describe("large review — every file remains reviewable", () => {
     expect(await page.evaluate(() => window.__WEAVIE_REVIEW__?.files.length)).toBe(100);
   });
 
-  // The review's answer is held until the user is choosing a file in the omnibar, so it lands mid-choice every run.
+  // The review tab is held back until the user is choosing a file in the omnibar, so it lands mid-choice every run.
   test.describe("while the omnibar is open", () => {
     let release: PromiseWithResolvers<void>;
     let delivered: PromiseWithResolvers<void>;
@@ -1155,10 +1155,7 @@ test.describe("large review — every file remains reviewable", () => {
             const server = socket.connectToServer();
             server.onMessage(async (data) => {
               const message = JSON.parse(decodeTestWebSocketMessage(data));
-              const answer =
-                message.feature === "review" &&
-                message.name === "diffAgainst" &&
-                message.kind === "response";
+              const answer = message.feature === "editor" && message.name === "openOverlay";
               if (answer) await release.promise;
               socket.send(data);
               if (answer) delivered.resolve();
@@ -1182,7 +1179,8 @@ test.describe("large review — every file remains reviewable", () => {
         .poll(() => page.evaluate(() => window.__WEAVIE_REVIEW__?.files.length ?? 0))
         .toBe(100);
       await settle(page);
-      await expect(page.locator(".editor-tab", { hasText: "Review Changes" })).toHaveCount(0);
+      await expect(page.locator(".editor-tab", { hasText: "Review Changes" })).toBeVisible();
+      await expect(page.locator(".editor-tab.active")).toHaveCount(0);
       await expect(page.locator(".tb-omnibar-input")).toBeFocused();
       await page.locator(".tb-omnibar-input").press("Enter");
 

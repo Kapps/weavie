@@ -154,9 +154,8 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
         }),
       ],
     ),
-    [CommandIds.reviewOverview, forSession((session) => editor.showReviewOverview(session))],
     [
-      CommandIds.reviewOpen,
+      CommandIds.reviewSwitchView,
       forSession((session, _path, args) => {
         const path = commandPath(args);
         if (path === undefined) return editor.review.switchView(session);

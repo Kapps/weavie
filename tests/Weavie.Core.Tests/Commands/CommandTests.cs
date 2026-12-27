@@ -292,7 +292,7 @@ public sealed class CommandTests {
 	public void OpenReview_IsBoundAndReviewGated() {
 		var command = CoreCommands.CreateRegistry().Require(CoreCommands.ReviewOpen);
 
-		Assert.Equal(CommandLocation.Web, command.RunsIn);
+		Assert.Equal(CommandLocation.Core, command.RunsIn);
 		Assert.Equal("$mod+Shift+u", Assert.Single(command.DefaultKeybindings).Key);
 		Assert.Equal("!terminalFocused", command.DefaultKeybindings[0].When);
 		Assert.Equal("reviewAvailable", command.When);
@@ -373,7 +373,7 @@ public sealed class CommandTests {
 	public void OpenAgentPlan_UsesTheFocusedAgentBinding() {
 		var command = CoreCommands.CreateRegistry().Require(CoreCommands.OpenAgentPlan);
 
-		Assert.Equal(CommandLocation.Web, command.RunsIn);
+		Assert.Equal(CommandLocation.Core, command.RunsIn);
 		Assert.Equal("alt+p", Assert.Single(command.DefaultKeybindings).Key);
 		Assert.Equal("agentFocused", command.When);
 	}

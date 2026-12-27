@@ -201,6 +201,24 @@ export function registerCommand(id: string, handler: CommandHandler): () => void
   return registerCapturedCommand(id, () => handler);
 }
 
+/** What the page does with the user's own run of a host command first, such as asking for what `args` leaves out. */
+export type HostCommandStep = (
+  session: ClientSession | null,
+  args: unknown,
+  route: (args: unknown) => Promise<CommandResult>,
+) => Promise<CommandResult>;
+
+const hostCommandSteps = new Map<string, HostCommandStep>([
+  [CommandIds.stopScript, pickScriptToStop],
+]);
+
+export function registerHostCommandStep(id: string, step: HostCommandStep): () => void {
+  hostCommandSteps.set(id, step);
+  return () => {
+    if (hostCommandSteps.get(id) === step) hostCommandSteps.delete(id);
+  };
+}
+
 /** Captures an exact operation before it enters an execution lane or yields to another view. */
 export function registerCapturedCommand(id: string, capture: CommandCapture): () => void {
   handlers.set(id, capture);
@@ -392,7 +410,7 @@ async function routeCoreCommand(
           ? invokeCommandInSession(session, command.id, routedArgs)
           : Promise.resolve({
               ok: false,
-              error: "This command has no captured session on that backend.",
+              error: "Select a session first.",
             }));
     if (result.ok) {
       await applySessionActivation(target, result, commit);
@@ -509,7 +527,12 @@ function dispatchFromCatalog(
     const route = (routed: unknown) => routeCoreCommand(command, routed, backendId, scope.session);
     if (id === CommandIds.restartForUpdate)
       return guardUpdateRestart(backendId, route(args), args, route);
-    if (id === CommandIds.stopScript) return pickScriptToStop(scope.session, args, route);
+    const step = hostCommandSteps.get(id);
+    if (step !== undefined)
+      return step(scope.session, args, route).catch((error: unknown) => ({
+        ok: false,
+        error: errorMessage(error),
+      }));
     return guardBackgroundWork(id, backendId, route(args), args, route);
   }
   const handler = scope.handlers.get(id);

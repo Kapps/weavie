@@ -20,7 +20,7 @@ public sealed class ReviewRemoteTests {
 
 		var opened = await DiffAgainstAsync(host, "origin/main");
 
-		Assert.Equal("opened", opened.GetProperty("outcome").GetString());
+		Assert.True(opened.GetProperty("ok").GetBoolean(), opened.ToString());
 		await Wait.UntilAsync(() => Rows(host).SequenceEqual(["topic.txt"]));
 		var changes = host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("base");
 		Assert.Equal("origin/main", changes.GetProperty("target").GetString());
@@ -322,7 +322,7 @@ public sealed class ReviewRemoteTests {
 	}
 
 	private static Task<JsonElement> DiffAgainstAsync(TestHost host, string reference) =>
-		host.SessionRequestAsync<JsonElement>(host.SelectedSession, "review", "diffAgainst", new { reference });
+		host.DiffAgainstAsync(host.SelectedSession, reference);
 
 	private static Task<JsonElement> BaseAsync(TestHost host, string fetch) => LastAsync(
 		host, host.SelectedSession, "review", "base", state => state.GetProperty("fetch").GetString() == fetch);

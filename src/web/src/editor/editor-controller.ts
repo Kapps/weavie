@@ -94,7 +94,7 @@ import {
   openTabsFor,
   tabOwnerFor,
 } from "./session-store";
-import type { EditorSession } from "./session-types";
+import type { EditorSession, EditorViewState } from "./session-types";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "./session-uri-owner";
 
 // Only a genuine hang trips this, never a slow cold start: the editor chunk (~750KB of Monaco + workers) plus
@@ -132,10 +132,10 @@ export interface EditorControllerDeps {
 }
 
 /**
- * Why the editor pane is being given a destination — the wire value the host stamps on every open it pushes.
- * Navigation focuses the editor pane; passive reveal and restoration preserve the current pane.
+ * Why the editor pane is being given a destination.
+ * Navigation focuses the editor pane; passive reveal and restoration preserve the current pane; beside only adds a tab.
  */
-type EditorOpenIntent = "navigation" | "reveal" | "restore" | "background";
+type EditorOpenIntent = "navigation" | "reveal" | "restore" | "background" | "beside";
 
 interface DiffProposal {
   id: string;
@@ -212,8 +212,8 @@ export interface EditorController {
   flushSession(session: ClientSession): Promise<void>;
   /** Saves one file's pending edits, then runs `send`; a failed save is reported as blocking `action`. */
   afterFlush(session: ClientSession, path: string, action: string, send: () => void): void;
-  /** Open the review where it was, or a specific file when a path is supplied. */
-  openReview(session: ClientSession, path: string | undefined, line: number | undefined): boolean;
+  /** Open one file of the review, on its own. */
+  openReview(session: ClientSession, path: string, line: number | undefined): boolean;
   /** Open the review at its session overview, with no file selected. */
   showReviewOverview(session: ClientSession): boolean;
   /** The active file's current working-copy text (reactive), for the Preview overlay; "" when none. */
@@ -527,9 +527,9 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   // A background open never takes the keyboard: it shows its tab unfocused, or only adds it beside an editor the
   // user is typing in.
   const backgroundOpen = (session: ClientSession, intent: EditorOpenIntent) =>
-    intent !== "background"
+    intent !== "background" && intent !== "beside"
       ? {}
-      : isSelected(session) && evaluateWhen("editorFocused")
+      : intent === "beside" || (isSelected(session) && evaluateWhen("editorFocused"))
         ? { activate: false }
         : { focus: false };
 
@@ -537,7 +537,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     isSelected(session) && activePathFor(session) === path && evaluateWhen("editorFocused");
 
   const activateDestinationFor = (session: ClientSession, intent: EditorOpenIntent): boolean => {
-    if (!isSelected(session)) return false;
+    if (!isSelected(session) || intent === "beside") return false;
     if (intent === "background") return !evaluateWhen("editorFocused");
     if (intent !== "restore") navigation.depart(session);
     deps.onDestinationActivated();
@@ -655,17 +655,33 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   });
 
   // An overlay tab renders its owner's live state over the editor host; it holds no content of its own.
+  // Without a view state the tab opens where it was. Answers whether it took the pane.
   const openOverlayTab = (
     session: ClientSession,
     kind: TabKind,
     path: string,
-    intent: "navigation" | "background",
-  ): void => {
+    intent: "navigation" | "background" | "beside",
+    viewState: EditorViewState | null,
+  ): boolean => {
     const options = backgroundOpen(session, intent);
     const foreground = activateDestinationFor(session, intent);
     const result = openTabFor(session, path, { kind, ...options });
+    if (viewState !== null) {
+      captureViewStateFor(session, path, viewState);
+      result.placement = { viewState };
+    }
     if (foreground) presentTab(session, result);
+    return foreground;
   };
+
+  // The tab the user was on when a review was asked for. One that is ready after they left it, or while they are
+  // choosing something in the omnibar or a dialog, waits beside it: their own navigation is newer, so it wins.
+  const reviewAskedFrom = new WeakMap<ClientSession, string | null>();
+  const answerIntent = (session: ClientSession): "navigation" | "beside" =>
+    activePathFor(session) !== reviewAskedFrom.get(session) ||
+    (isSelected(session) && !evaluateWhen("!omnibarOpen && !modalOpen"))
+      ? "beside"
+      : "navigation";
 
   // Switch the editor off a closing tab before its working copy is released, else clear to an empty pane.
   const applyOrClear = (session: ClientSession, next: ActivateResult | null): void => {
@@ -889,24 +905,13 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   const showUnifiedReview = (
     session: ClientSession,
     viewState: { location: TextLocation | null; scrollTop: number } | null,
-  ): boolean => {
-    if (!activateDestinationFor(session, "navigation")) return false;
-    const result = openTabFor(session, REVIEW_TAB_KEY, { kind: "review" });
-    if (viewState !== null) result.placement = { viewState };
-    presentTab(session, result);
-    return true;
-  };
+  ): boolean =>
+    isSelected(session) &&
+    openOverlayTab(session, "review", REVIEW_TAB_KEY, "navigation", viewState);
 
-  const openReview = (
-    session: ClientSession,
-    path: string | undefined,
-    line: number | undefined,
-  ): boolean => {
+  const openReview = (session: ClientSession, path: string, line: number | undefined): boolean => {
     if (!isSelected(session)) {
       return false;
-    }
-    if (path === undefined) {
-      return showUnifiedReview(session, null);
     }
     const view = reviewFileView(session, path);
     if (view === undefined) {
@@ -930,16 +935,15 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     const view = reviewView(session);
     const text = activeTabFor(session)?.presentation?.capture().text;
     const here = text == null ? null : { path: text.path, line: text.line };
-    if (view !== "all")
-      return showUnifiedReview(
-        session,
-        view === "file" && here !== null ? { location: here, scrollTop: 0 } : null,
-      );
+    if (view === undefined)
+      throw new Error("No review is showing. Open one with Review Changes first.");
+    if (view === "file")
+      return showUnifiedReview(session, here === null ? null : { location: here, scrollTop: 0 });
     const target = here ?? reviews.board(session).files[0]?.summary();
     if (target === undefined) return false;
     if (reviewFileView(session, target.path)?.summary().currentExists === false) {
       deps.onOpenError(`${target.path} was deleted, so it has no file review.`);
-      return false;
+      return true;
     }
     return openReview(session, target.path, target.line);
   };
@@ -1466,11 +1470,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       editor.on<{ path: string }>("agentPlanRemoved", (message) => {
         removeAgentPlan(session, message.path);
       }),
-      onHostEditorEdit<{ path: string; kind: TabKind; intent: "navigation" | "background" }>(
-        session,
-        "openOverlay",
-        ({ path, kind, intent }) => openOverlayTab(session, kind, path, intent),
-      ),
+      editor.on("reviewAsked", () => {
+        reviewAskedFrom.set(session, activePathFor(session));
+      }),
+      onHostEditorEdit<{
+        path: string;
+        kind: TabKind;
+        intent: "navigation" | "background" | "answer";
+        viewState: EditorViewState | null;
+      }>(session, "openOverlay", ({ path, kind, intent, viewState }) => {
+        const shown = intent === "answer" ? answerIntent(session) : intent;
+        openOverlayTab(session, kind, path, shown, viewState);
+      }),
       editor.on<DiffProposal>("showDiff", (message) => showProposal(session, message)),
       editor.on<{ proposals: DiffProposal[] }>("diffSnapshot", ({ proposals }) =>
         replaceProposals(session, proposals),
@@ -1620,7 +1631,9 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     openFile: (session, path, line) => openFileFor(session, path, line, false, false, "navigation"),
     revealFile: (session: ClientSession, path: string, line: number | undefined) =>
       openFileFor(session, path, line, true, false, "reveal"),
-    openAgentTab: openOverlayTab,
+    openAgentTab: (session, kind, path, intent) => {
+      openOverlayTab(session, kind, path, intent, null);
+    },
     focusEditor: focusEditorSurface,
     reviseSelection: ({ session, model }, selection) => {
       if (

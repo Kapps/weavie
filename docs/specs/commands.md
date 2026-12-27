@@ -43,8 +43,8 @@ Converting it to a command fixes all three at once.
    `Omnibar.tsx`) and bind any command to keys in a user keybindings file.
 3. The embedded Claude can run commands by talking ("reopen the terminal", "split the editor"),
    for free, because commands register onto the same registry server as settings.
-4. Handlers live where the action lives — web-UI commands run in the web, Core commands run in
-   Core — but the *catalog* is one source of truth in Core.
+4. Handlers live where the action lives — but the *catalog* is one source of truth in Core. A command that changes
+   the session (its tabs, review, agent) runs in Core; a web command only changes what this page shows.
 5. Strict + honest: unknown ids are rejected loudly with near-match suggestions (like `setSetting`);
    a command reported as run actually ran (acked), never a silent claim of success.
 6. A foundation future plugins extend by contributing command declarations the same way.
@@ -238,7 +238,13 @@ flowchart TD
 3. **MCP → Core command** — `runCommand` tool → `InvokeAsync` → core handler. All in Core.
 4. **MCP → Web command** — `runCommand` → `InvokeAsync` sees `RunsIn=Web` → requests
    `commands.run {id, args}` through that session's attached view → the web runs the handler with
-   the same `ClientSession` owner → `InvokeAsync` returns the correlated outcome to Claude.
+   the same `ClientSession` owner → `InvokeAsync` returns the correlated outcome to Claude. With no page showing the
+   session, the command fails and says so.
+
+An agent's session is often off screen, so a command that opens a diff or a tab is a Core command
+(`HostCore.OpenCommands.cs`): it opens the tab in the session, and any page follows. When the user's own run needs
+something only the page has (a ref to diff against, the focused card), the page registers a step with
+`registerHostCommandStep` that finds or asks for it, then runs the command with it.
 
 `when` is evaluated **only** for interactive availability — keybinding activation, palette visibility, and
 menu enablement — never for programmatic invocation (MCP / `commands.invoke`). This matches VS Code:

@@ -199,6 +199,7 @@ export const CommandIds = {
   toggleBlame: "weavie.git.toggleBlame",
   showBlame: "weavie.git.showBlame",
   reviewOpen: "weavie.review.open",
+  reviewSwitchView: "weavie.review.switchView",
   reviewOverview: "weavie.review.overview",
   reviewShowFiles: "weavie.review.showFiles",
   reviewShowChapters: "weavie.review.showChapters",

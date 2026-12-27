@@ -17,20 +17,15 @@ public sealed class ReviewFollowsHeadTests {
 			TempGitRepo.Run(repo, "checkout", "-q", "topic");
 		});
 		var session = host.SelectedSession;
-		var opened = await host.SessionRequestAsync<JsonElement>(
-			session, "review", "diffAgainst", new { reference = "main" });
-		Assert.Equal("opened", opened.GetProperty("outcome").GetString());
+		var opened = await host.DiffAgainstAsync(session, "main");
+		Assert.True(opened.GetProperty("ok").GetBoolean(), opened.ToString());
 
 		TempGitRepo.Run(host.RepoRoot, "switch", "-q", "-c", "fresh", "main");
 
 		await Wait.UntilAsync(() => host.Bridge.PostedEvents("notifications", "show").Any(toast =>
 			toast.GetProperty("message").GetString()!.Contains("now on 'fresh'", StringComparison.Ordinal)));
-		var reopened = await host.SessionRequestAsync<JsonElement>(
-			session, "review", "diffAgainst", new { reference = "main" });
-		Assert.Equal("none", reopened.GetProperty("outcome").GetString());
-		Assert.Contains(
-			host.Bridge.PostedEvents("notifications", "show"),
-			toast => toast.GetProperty("message").GetString() == "No changes against 'main'.");
+		var reopened = await host.DiffAgainstAsync(session, "main");
+		Assert.Equal("No changes against 'main'.", reopened.GetProperty("message").GetString());
 	}
 
 	[Fact]
@@ -42,8 +37,7 @@ public sealed class ReviewFollowsHeadTests {
 			TempGitRepo.Run(repo, "checkout", "-q", "topic");
 		});
 		var session = host.SelectedSession;
-		await host.SessionRequestAsync<JsonElement>(
-			session, "review", "diffAgainst", new { reference = "main" });
+		await host.DiffAgainstAsync(session, "main");
 
 		TempGitRepo.Run(host.RepoRoot, "merge", "-q", "--no-edit", "main");
 
@@ -63,8 +57,7 @@ public sealed class ReviewFollowsHeadTests {
 			TempGitRepo.Run(repo, "checkout", "-q", "topic");
 		});
 		var session = host.SelectedSession;
-		await host.SessionRequestAsync<JsonElement>(
-			session, "review", "diffAgainst", new { reference = "main" });
+		await host.DiffAgainstAsync(session, "main");
 		await Wait.UntilAsync(() => session.ReviewHead.Latest?.Review is not null);
 
 		Assert.ThrowsAny<Exception>(() => TempGitRepo.Run(host.RepoRoot, "rebase", "main"));

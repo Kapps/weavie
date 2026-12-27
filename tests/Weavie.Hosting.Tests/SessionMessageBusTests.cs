@@ -420,7 +420,7 @@ public sealed partial class SessionMessageBusTests {
 				"attach",
 				ViewAttachment("page-a")).ToJson());
 
-		var pending = router.RequestViewAsync(
+		var pending = router.TryRequestViewAsync(
 			endpoint.Address,
 			"dummyView",
 			"read",
@@ -442,7 +442,7 @@ public sealed partial class SessionMessageBusTests {
 				JsonSerializer.SerializeToElement(new Counter(4)),
 				null).ToJson());
 
-		Assert.Equal(4, (await pending).Value);
+		Assert.Equal(4, (await pending)!.Value);
 	}
 
 	[Fact]
@@ -458,7 +458,7 @@ public sealed partial class SessionMessageBusTests {
 				"view",
 				"attach",
 				ViewAttachment("old-page")).ToJson());
-		var oldRequest = router.RequestViewAsync(
+		var oldRequest = router.TryRequestViewAsync(
 			endpoint.Address,
 			"dummyView",
 			"read",
@@ -482,7 +482,7 @@ public sealed partial class SessionMessageBusTests {
 				&& envelope is { Kind: MessageKind.Cancel });
 		transport.Sent.Clear();
 
-		var currentRequest = router.RequestViewAsync(
+		var currentRequest = router.TryRequestViewAsync(
 			endpoint.Address,
 			"dummyView",
 			"read",
@@ -514,7 +514,7 @@ public sealed partial class SessionMessageBusTests {
 				JsonSerializer.SerializeToElement(new Counter(2)),
 				null).ToJson());
 
-		Assert.Equal(2, (await currentRequest).Value);
+		Assert.Equal(2, (await currentRequest)!.Value);
 	}
 
 	[Fact]
@@ -639,14 +639,13 @@ public sealed partial class SessionMessageBusTests {
 				"attach",
 				ViewAttachment("page")).ToJson());
 
-		await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-			await router.RequestViewAsync(
-				first.Address,
-				"dummyView",
-				"read",
-				SessionMessageBusJson.Default.Increment, SessionMessageBusJson.Default.Counter,
-				new Increment(1),
-				CancellationToken.None));
+		Assert.Null(await router.TryRequestViewAsync(
+			first.Address,
+			"dummyView",
+			"read",
+			SessionMessageBusJson.Default.Increment, SessionMessageBusJson.Default.Counter,
+			new Increment(1),
+			CancellationToken.None));
 	}
 
 	[Fact]
@@ -679,7 +678,7 @@ public sealed partial class SessionMessageBusTests {
 		};
 
 		var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-			router.RequestViewAsync(
+			router.TryRequestViewAsync(
 				endpoint.Address,
 				"dummyView",
 				"read",
@@ -708,7 +707,7 @@ public sealed partial class SessionMessageBusTests {
 				"view",
 				"attach",
 				ViewAttachment("page")).ToJson());
-		var pending = router.RequestViewAsync(
+		var pending = router.TryRequestViewAsync(
 			endpoint.Address,
 			"dummyView",
 			"read",

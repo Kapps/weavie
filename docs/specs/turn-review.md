@@ -29,11 +29,10 @@ Both review presentations are projections over one Core-owned review board:
 
 The tab-strip button and `weavie.review.open` (`$mod+Shift+u` by default) open a persistent
 **Review Changes** tab (`kind: "review"`, resource `weavie:review`). While a review view is active the button
-becomes a two-icon switch (all changed files | single file), and the same command flips between the two views at the current
-file and change. Ordinary file reviews and pending
-Keep/Reject proposals belong to their normal file tabs. Passive changes update the review board without
-opening or selecting a tab. Opening a file selects its file tab and retains Review Changes for Back or
-later tab selection.
+becomes a two-icon switch (all changed files | single file), and `weavie.review.switchView`, on the same key,
+flips between the two views at the current file and change. Ordinary file reviews and pending Keep/Reject
+proposals belong to their normal file tabs. Passive changes update the review board without opening or
+selecting a tab. Opening a file selects its file tab and retains Review Changes for Back or later tab selection.
 
 All tabs use the same [owned tab lifecycle](../concepts/editor-surfaces.md) for activation, navigation,
 closing, pinning, and persistence. Review's reading location belongs to its tab view state; collapsed
@@ -144,8 +143,9 @@ editor is **never** auto-moved (mid-turn or at turn-end). Stepping in is always 
 pushes the review set live (after completed buffer saves and tracker-reported changes/deletions); the page decides to park or expand it
 purely from whether a changed file is in view — so there's no host-side `open` flag or auto-arm bookkeeping,
 and it's race-free across a session switch by construction (parking never touches the editor). The
-`weavie.review.open` command opens the unified overview, or switches views while one is showing; an
-invocation with `path` and `line` opens that exact location in file review.
+`weavie.review.open` command opens the unified overview, at `path` and `line` when given. While a review is
+showing, `weavie.review.switchView` has the same key and switches views; with `path` and `line` it opens that exact
+location in file review.
 
 ## What already exists (reused, not rebuilt)
 
@@ -316,7 +316,8 @@ visibility, so the commands stay runnable from the palette regardless of focus.
 | `weavie.diff.undo` | _(palette-only)_ | **Revert all** — undo the whole set on disk (confirms; undoable) |
 | `weavie.review.nextFile` | `ctrl+$mod+Right` | next file in the review set (land on first change) |
 | `weavie.review.prevFile` | `ctrl+$mod+Left` | previous file in the review set |
-| `weavie.review.open` | `$mod+Shift+u` | open the Review Changes tab; while reviewing, switch unified ⇄ file review at the current change; `path` + `line` opens file review |
+| `weavie.review.open` | `$mod+Shift+u` | open the Review Changes tab, at `path` + `line` when given |
+| `weavie.review.switchView` | `$mod+Shift+u` | while reviewing, switch unified ⇄ file review at the current change; `path` + `line` opens file review |
 | `weavie.review.toggleFile` | `alt+[` | expand/collapse the current unified-review file |
 | `weavie.review.toggleContext` | `alt+]` | show the current unified-review file's unchanged lines, or collapse them back |
 | `weavie.review.toggleTests` | `alt+\` | open every test on show in the current unified-review test file, or close them all |

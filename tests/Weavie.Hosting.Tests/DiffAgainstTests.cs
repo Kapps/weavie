@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Changes;
+using Weavie.Core.Commands;
 using Weavie.Core.Review;
 using Weavie.Core.Sessions;
 using Xunit;
@@ -20,7 +21,7 @@ public sealed class DiffAgainstTests {
 		File.WriteAllText(path, "hello\nworld\n"); // committed content is "hello\n"
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
 		var changes = await Wait.ForAsync(() =>
 			host.Bridge.LastEvent(session.Address, "review", "changes"));
@@ -54,7 +55,7 @@ public sealed class DiffAgainstTests {
 		var session = host.SelectedSession;
 		host.Bridge.Clear();
 
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
 		var change = Assert.Single(host.Bridge.PostedEvents(session.Address, "review", "changes"));
 		Assert.Equal(3, change.GetProperty("files").GetArrayLength());
@@ -62,27 +63,25 @@ public sealed class DiffAgainstTests {
 	}
 
 	[Fact]
-	public async Task AReviewPastTheFileLimit_IsRefusedWithAToast_AndAtTheLimitOpens() {
+	public async Task AReviewPastTheFileLimit_IsRefusedSayingWhy_AndAtTheLimitOpens() {
 		await using var host = await TestHost.StartAsync();
 		var session = host.SelectedSession;
 		// readme.txt stays unchanged, so the review is exactly the new files.
 		for (int i = 0; i < HostCore.MaxReviewFiles; i++) File.WriteAllText(Path.Combine(host.RepoRoot, $"f{i}.txt"), "new\n");
 		host.Bridge.Clear();
 
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		var opened = Assert.Single(host.Bridge.PostedEvents(session.Address, "review", "changes"));
 		Assert.Equal(HostCore.MaxReviewFiles, opened.GetProperty("files").GetArrayLength());
 
 		// One file more, listed again: the open review closes and says why, and never shows a partial list.
 		File.WriteAllText(Path.Combine(host.RepoRoot, "one-more.txt"), "new\n");
 		host.Bridge.Clear();
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		var refused = await host.DiffAgainstAsync(session, "HEAD");
 
 		Assert.Null(session.Changes.Review);
 		Assert.Empty(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("files").EnumerateArray());
-		var toast = host.Bridge.LastEvent(session.Address, "notifications", "show")!.Value;
-		Assert.Equal("warn", toast.GetProperty("level").GetString());
-		Assert.Equal("vs HEAD changes 1,000 files. Weavie reviews up to 999.", toast.GetProperty("message").GetString());
+		Assert.Equal("vs HEAD changes 1,000 files. Weavie reviews up to 999.", refused.GetProperty("error").GetString());
 	}
 
 	[Fact]
@@ -90,7 +89,7 @@ public sealed class DiffAgainstTests {
 		await using var host = await TestHost.StartAsync();
 		var session = host.SelectedSession;
 		for (int i = 0; i < HostCore.MaxReviewFiles; i++) File.WriteAllText(Path.Combine(host.RepoRoot, $"f{i}.txt"), "new\n");
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		Assert.NotNull(session.Changes.Review);
 
 		// The watcher reports it, and it joins the open review without a listing.
@@ -115,7 +114,7 @@ public sealed class DiffAgainstTests {
 		string path = Path.Combine(host.RepoRoot, "readme.txt");
 		File.WriteAllText(path, "hello\nworld\n");
 		var session = host.SelectedSession;
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
 		int changesBefore = host.Bridge.PostedEvents(session.Address, "review", "changes").Count;
 		File.SetAttributes(path, FileAttributes.ReadOnly);
@@ -141,7 +140,7 @@ public sealed class DiffAgainstTests {
 		File.WriteAllText(path, "hello\nworld\n"); // committed content is "hello\n"
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
 		host.Bridge.Clear();
 
@@ -165,7 +164,7 @@ public sealed class DiffAgainstTests {
 		File.WriteAllText(Path.Combine(host.RepoRoot, "extra.txt"), "new\n");
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD^" });
+		await host.DiffAgainstAsync(session, "HEAD^");
 
 		var changes = await Wait.ForAsync(() =>
 			host.Bridge.LastEvent(session.Address, "review", "changes"));
@@ -182,7 +181,7 @@ public sealed class DiffAgainstTests {
 		File.WriteAllText(Path.Combine(host.RepoRoot, "brand-new.txt"), "one\ntwo\n");
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
 		// A brand-new file IS an uncommitted change — never "No changes against 'HEAD'."
 		var changes = await Wait.ForAsync(() =>
@@ -202,7 +201,7 @@ public sealed class DiffAgainstTests {
 		var session = host.SelectedSession;
 		host.Bridge.Clear();
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
 		var changes = await Wait.ForAsync(() =>
 			host.Bridge.LastEvent(session.Address, "review", "changes"));
@@ -237,7 +236,7 @@ public sealed class DiffAgainstTests {
 		File.WriteAllText(added, string.Empty);
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
 		var changes = await Wait.ForAsync(() =>
 			host.Bridge.LastEvent(session.Address, "review", "changes"));
@@ -261,37 +260,31 @@ public sealed class DiffAgainstTests {
 	}
 
 	[Fact]
-	public async Task DiffAgainst_UnknownRef_ToastsAndArmsNothing() {
+	public async Task DiffAgainst_UnknownRef_SaysSoAndArmsNothing() {
 		await using var host = await TestHost.StartAsync();
 		host.Bridge.Clear();
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "no-such-ref" });
+		var refused = await host.DiffAgainstAsync(session, "no-such-ref");
 
-		var toast = await Wait.ForAsync(() =>
-			host.Bridge.LastEvent(session.Address, "notifications", "show"));
-		Assert.Equal("warn", toast.GetProperty("level").GetString());
-		Assert.Contains("no-such-ref", toast.GetProperty("message").GetString());
+		Assert.Equal("'no-such-ref' isn't a branch, tag, or commit here.", refused.GetProperty("error").GetString());
 		Assert.Null(host.Bridge.LastEvent(session.Address, "review", "changes"));
 	}
 
 	[Fact]
-	public async Task DiffAgainst_NothingDiffers_ToastsAndRetractsThePriorReview() {
+	public async Task DiffAgainst_NothingDiffers_SaysSoAndRetractsThePriorReview() {
 		await using var host = await TestHost.StartAsync();
 		string path = Path.Combine(host.RepoRoot, "readme.txt");
 		File.WriteAllText(path, "hello\nworld\n");
 		var session = host.SelectedSession;
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
 
 		File.WriteAllText(path, "hello\n"); // back to the committed content — nothing differs now
 		host.Bridge.Clear();
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
+		var empty = await host.DiffAgainstAsync(session, "HEAD");
 
-		var toast = await Wait.ForAsync(() =>
-			host.Bridge.LastEvent(session.Address, "notifications", "show"));
-		Assert.Equal("info", toast.GetProperty("level").GetString());
-		Assert.Contains("No changes against 'HEAD'", toast.GetProperty("message").GetString());
+		Assert.Equal("No changes against 'HEAD'.", empty.GetProperty("message").GetString());
 		// The prior review is retracted: the tracker's board is committed and an empty review set is pushed, so
 		// the stale walk clears in the page.
 		var changes = await Wait.ForAsync(() =>
@@ -312,11 +305,9 @@ public sealed class DiffAgainstTests {
 		host.Bridge.Clear();
 		var session = host.SelectedSession;
 
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "topic" });
+		var empty = await host.DiffAgainstAsync(session, "topic");
 
-		var toast = await Wait.ForAsync(() =>
-			host.Bridge.LastEvent(session.Address, "notifications", "show"));
-		Assert.Contains("No changes against 'topic'", toast.GetProperty("message").GetString());
+		Assert.Equal("No changes against 'topic'.", empty.GetProperty("message").GetString());
 	}
 
 	[Fact]
@@ -327,27 +318,27 @@ public sealed class DiffAgainstTests {
 		});
 		File.WriteAllText(Path.Combine(host.RepoRoot, "extra.txt"), "new\n");
 		var session = host.SelectedSession;
-		var head = await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
-		Assert.Equal("opened", head.GetProperty("outcome").GetString());
+		await host.DiffAgainstAsync(session, "HEAD");
+		Assert.Equal(0, OpenedAt(host, session).GetProperty("scrollTop").GetDouble());
 
-		var replaced = await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD^" });
+		await host.DiffAgainstAsync(session, "HEAD^");
 
-		Assert.Equal("opened", replaced.GetProperty("outcome").GetString());
+		Assert.Equal(0, OpenedAt(host, session).GetProperty("scrollTop").GetDouble());
 		var changes = await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes") is { } last
 			&& last.GetProperty("label").GetString() == "vs HEAD^" ? last : (JsonElement?)null);
 		Assert.Equal(["extra.txt", "readme.txt"], changes.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("name").GetString()).Order());
 	}
 
 	[Fact]
-	public async Task RequestingTheOpenReviewAgain_ResumesIt() {
+	public async Task RequestingTheOpenReviewAgain_KeepsTheUsersPlaceInIt() {
 		await using var host = await TestHost.StartAsync();
 		File.WriteAllText(Path.Combine(host.RepoRoot, "readme.txt"), "hello\nworld\n");
 		var session = host.SelectedSession;
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
-		var again = await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
-		Assert.Equal("resumed", again.GetProperty("outcome").GetString());
+		Assert.Equal(JsonValueKind.Null, OpenedAt(host, session).ValueKind);
 	}
 
 	[Fact]
@@ -355,12 +346,12 @@ public sealed class DiffAgainstTests {
 		await using var host = await TestHost.StartAsync();
 		File.WriteAllText(Path.Combine(host.RepoRoot, "readme.txt"), "hello\nworld\n");
 		var session = host.SelectedSession;
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 		File.WriteAllText(Path.Combine(host.RepoRoot, "readme.txt"), "hello\n");
 
-		var answer = await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "main" });
+		var answer = await host.DiffAgainstAsync(session, "main");
 
-		Assert.Equal("none", answer.GetProperty("outcome").GetString());
+		Assert.Equal("No changes against 'main'.", answer.GetProperty("message").GetString());
 		Assert.Equal("vs HEAD", session.Changes.Review?.Label);
 	}
 
@@ -376,10 +367,10 @@ public sealed class DiffAgainstTests {
 		});
 		var session = host.SelectedSession;
 
-		var opened = await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainstBase", new { });
+		await host.SessionRequestAsync<JsonElement>(session, "commands", "invoke", new { id = CoreCommands.DiffAgainstBranchBase });
 
-		Assert.Equal("vs feature-a", opened.GetProperty("label").GetString());
 		var changes = await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
+		Assert.Equal("vs feature-a", changes.GetProperty("label").GetString());
 		Assert.Equal(["b.txt"], changes.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("name").GetString()));
 	}
 
@@ -393,10 +384,10 @@ public sealed class DiffAgainstTests {
 		var session = host.Session("feature-b");
 		File.WriteAllText(Path.Combine(session.WorkspaceRoot, "b.txt"), "own\n");
 
-		var opened = await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainstBase", new { });
+		await host.SessionRequestAsync<JsonElement>(session, "commands", "invoke", new { id = CoreCommands.DiffAgainstBranchBase });
 
-		Assert.Equal("vs feature-a", opened.GetProperty("label").GetString());
 		var changes = await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
+		Assert.Equal("vs feature-a", changes.GetProperty("label").GetString());
 		Assert.Equal(["b.txt"], changes.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("name").GetString()));
 	}
 
@@ -413,16 +404,19 @@ public sealed class DiffAgainstTests {
 		var session = host.SelectedSession;
 
 		File.WriteAllText(Path.Combine(host.RepoRoot, "b.txt"), "edited\n");
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(session, "HEAD");
 
 		Assert.Equal("main", await DefaultRefAsync(host, session));
 
 		host.Bridge.Clear();
-		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "feature-a" });
+		await host.DiffAgainstAsync(session, "feature-a");
 		var toast = await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "notifications", "show"));
 		Assert.Contains("Review Branch now compares with 'feature-a'", toast.GetProperty("message").GetString());
 		Assert.Equal("feature-a", await DefaultRefAsync(host, session));
 	}
+
+	private static JsonElement OpenedAt(TestHost host, HostSession session) =>
+		host.Bridge.LastEvent(session.Address, "editor", "openOverlay")!.Value.GetProperty("viewState");
 
 	private static async Task<string?> DefaultRefAsync(TestHost host, HostSession session) =>
 		(await host.SessionRequestAsync<JsonElement>(session, "files", "refs", new { })).GetProperty("defaultRef").GetString();

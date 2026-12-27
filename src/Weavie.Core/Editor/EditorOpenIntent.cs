@@ -7,4 +7,7 @@ public enum EditorOpenIntent {
 
 	/// <summary>Opened for the user while they work elsewhere: it neither takes focus nor switches their view.</summary>
 	Background,
+
+	/// <summary>Ready some time after it was asked for: as <see cref="Navigation"/>, unless the user has moved on since.</summary>
+	Answer,
 }

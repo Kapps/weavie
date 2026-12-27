@@ -1,5 +1,5 @@
-using System.Text.Json.Serialization;
 using Weavie.Core.Changes;
+using Weavie.Core.Commands;
 using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Git;
@@ -16,29 +16,24 @@ public sealed partial class HostCore {
 	internal const int MaxReviewFiles = 999;
 
 	/// <summary>
-	/// Starts a "diff against &lt;ref&gt;" review on its owning session: resolves the ref, then lists the working tree
+	/// Opens a "diff against &lt;ref&gt;" review in its owning session: resolves the ref, then lists the working tree
 	/// against its merge-base with HEAD (so a branch shows only this side's changes), replacing whatever review was
-	/// open. Failures surface as toasts. Answers whether a new review opened; the page shows its overview only if the
-	/// user hasn't navigated since asking.
+	/// open. The page brings the review up only if the user hasn't moved on since asking.
 	/// </summary>
-	private async Task<ReviewOpened> DiffAgainstFromWebAsync(HostSession session, GitService git, string reference, CancellationToken ct) {
-		reference = reference.Trim();
-		if (reference.Length == 0) {
-			return ReviewOpened.No;
-		}
-
+	private async Task<CommandResult> DiffAgainstAsync(HostSession session, GitService git, string reference, CancellationToken ct) {
 		string worktree = session.WorkspaceRoot;
 		ReviewContext? review = null;
+		string? unresolved = null;
 		bool resuming = false;
 		try {
-			bool replaced = await StartReviewAsync(session, async token => {
+			var listed = await StartReviewAsync(session, async token => {
 				if (await git.ResolveCommitAsync(worktree, reference, token).ConfigureAwait(false) is not { } target) {
-					Notify(session, "warn", $"'{reference}' isn't a branch, tag, or commit here.");
+					unresolved = $"'{reference}' isn't a branch, tag, or commit here.";
 					return null;
 				}
 
 				if (await git.MergeBaseAsync(worktree, target, "HEAD", token).ConfigureAwait(false) is not { } mergeBase) {
-					Notify(session, "warn", $"'{reference}' shares no history with HEAD — there's no base to diff from.");
+					unresolved = $"'{reference}' shares no history with HEAD — there's no base to diff from.";
 					return null;
 				}
 
@@ -47,25 +42,28 @@ public sealed partial class HostCore {
 				resuming = session.Changes.Review is { } open && open.SameSource(review);
 				return review;
 			}, ct).ConfigureAwait(false);
-			if (!replaced) return ReviewOpened.No;
+			if (unresolved is not null) return CommandResult.Failure(unresolved);
+			if (listed.Outcome != Listed.Replaced) {
+				return listed.Refusal ?? CommandResult.Failure("Another review was asked for before this one was ready.");
+			}
+
+			session.OpenReview(resuming ? null : ReviewPlacement.Top, EditorOpenIntent.Answer);
 			StartReviewBaseFetch(session, review!.Target);
-			return new(resuming ? ReviewOutcome.Resumed : ReviewOutcome.Opened, review.Label);
+			return CommandResult.Success();
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
-			Notify(session, "warn", $"Couldn't diff against '{reference}': {ex.Message}");
-			return ReviewOpened.No;
+			return CommandResult.Failure($"Couldn't diff against '{reference}': {ex.Message}");
 		}
 	}
 
 	/// <summary>
 	/// Diffs against a ref the user named; once that review is open, a branch becomes the branch's review base (see
-	/// <see cref="GitService.ChooseBranchBaseAsync"/>), so Review Branch keeps comparing with it. That runs after the
-	/// answer: the page reveals the review only if the user hasn't navigated, so a late answer would override them.
+	/// <see cref="GitService.ChooseBranchBaseAsync"/>), so Review Branch keeps comparing with it.
 	/// </summary>
-	private async Task<ReviewOpened> ChooseDiffAgainstFromWebAsync(HostSession session, string reference, CancellationToken ct) {
+	private async Task<CommandResult> ChooseDiffAgainstAsync(HostSession session, string reference, CancellationToken ct) {
 		var git = GitService.ForOperation();
-		var result = await DiffAgainstFromWebAsync(session, git, reference, ct).ConfigureAwait(false);
-		if (result.Outcome != ReviewOutcome.None && session.Changes.Review?.Label == result.Label) {
-			_ = session.Background.Run(stopping => ChooseBranchBaseAsync(session, git, reference.Trim(), stopping));
+		var result = await DiffAgainstAsync(session, git, reference, ct).ConfigureAwait(false);
+		if (result.Ok && session.Changes.Review?.Target == reference) {
+			_ = session.Background.Run(stopping => ChooseBranchBaseAsync(session, git, reference, stopping));
 		}
 
 		return result;
@@ -84,14 +82,13 @@ public sealed partial class HostCore {
 	}
 
 	/// <summary>Reviews the whole branch: a diff against <see cref="BranchBaseRefAsync"/> from their merge-base.</summary>
-	private async Task<ReviewOpened> DiffAgainstBaseFromWebAsync(HostSession session, CancellationToken ct) {
+	private async Task<CommandResult> DiffAgainstBaseAsync(HostSession session, CancellationToken ct) {
 		var git = GitService.ForOperation();
 		if (await BranchBaseRefAsync(session, git, ct).ConfigureAwait(false) is not { } reference) {
-			Notify(session, "warn", "This repository has no default branch (origin/HEAD, main, or master) to review against.");
-			return ReviewOpened.No;
+			return CommandResult.Failure("This repository has no default branch (origin/HEAD, main, or master) to review against.");
 		}
 
-		return await DiffAgainstFromWebAsync(session, git, reference, ct).ConfigureAwait(false);
+		return await DiffAgainstAsync(session, git, reference, ct).ConfigureAwait(false);
 	}
 
 	/// <summary>The ref a whole-branch review compares against (see <see cref="GitService.ResolveBranchBaseAsync"/>).</summary>
@@ -121,19 +118,18 @@ public sealed partial class HostCore {
 			: null;
 
 	/// <summary>
-	/// Starts a review the user asked for: <paramref name="resolve"/> finds its base (null when it toasted why it can't),
-	/// then it is listed — again from the top whenever HEAD moved while git was read, so it never shows a mix of two
-	/// commits. Answers whether the session's review was replaced.
+	/// Starts a review someone asked for: <paramref name="resolve"/> finds its base (null when it can't), then it is
+	/// listed — again from the top whenever HEAD moved while git was read, so it never shows a mix of two commits.
 	/// </summary>
-	private async Task<bool> StartReviewAsync(
+	private async Task<ReviewListed> StartReviewAsync(
 		HostSession session, Func<CancellationToken, Task<ReviewContext?>> resolve, CancellationToken ct) {
 		var request = session.Changes.BeginReviewRequest();
 		try {
 			while (true) {
 				var start = session.ReviewListing.Observe();
-				if (await resolve(ct).ConfigureAwait(false) is not { } review) return false;
+				if (await resolve(ct).ConfigureAwait(false) is not { } review) return new(Listed.NotReplaced, null);
 				var listed = await ListReviewAsync(session, review, request, start, ct).ConfigureAwait(false);
-				if (listed != Listed.HeadMoved) return listed == Listed.Replaced;
+				if (listed.Outcome != Listed.HeadMoved) return listed;
 			}
 		} finally {
 			EndListing(session, request);
@@ -150,9 +146,9 @@ public sealed partial class HostCore {
 	/// Lists <paramref name="review"/> from git — the working tree's changed paths against its merge-base, each before at
 	/// that base, each current from disk — and replaces the session's review with it unless <paramref name="request"/>
 	/// was superseded or HEAD moved since <paramref name="start"/>, before the base was resolved. An empty listing closes
-	/// a review of the same source and toasts. Paths joined while git was read are joined again and published.
+	/// a review of the same source. Paths joined while git was read are joined again and published.
 	/// </summary>
-	private async Task<Listed> ListReviewAsync(
+	private async Task<ReviewListed> ListReviewAsync(
 		HostSession session, ReviewContext review, ReviewRequest request, ListingState start, CancellationToken ct) {
 		bool finished = false;
 		try {
@@ -180,24 +176,26 @@ public sealed partial class HostCore {
 				// Finished before the replace announces the review, so following it never re-lists what was just read.
 				session.ReviewListing.Finish(start, !moved && !leavesOpen);
 				finished = true;
-				if (moved) return Listed.HeadMoved;
+				if (moved) return new(Listed.HeadMoved, null);
 				if (oversized) {
-					await InvokeForSessionAsync(() => RefuseOversizedReviewOnUi(session, review, changes.Count)).ConfigureAwait(false);
-					return Listed.NotReplaced;
+					await InvokeForSessionAsync(() => CloseOversizedReviewOnUi(session, review)).ConfigureAwait(false);
+					return new(Listed.NotReplaced, CommandResult.Failure(OversizedReviewNotice(review, changes.Count)));
 				}
 
 				if (seeds.Count == 0) {
 					var empty = await _ui.InvokeAsync(() => Task.FromResult(FinishEmptyReviewOnUi(session, review, request)), ct)
 						.ConfigureAwait(false);
 					if (empty == EmptyReviewListing.FilesChanged) continue;
-					return Listed.NotReplaced;
+					return new(Listed.NotReplaced, empty is EmptyReviewListing.Closed or EmptyReviewListing.Empty
+						? CommandResult.Success($"No changes against '{review.Target}'.")
+						: null);
 				}
 
 				var joined = await _ui.InvokeAsync(() => Task.FromResult(ReplaceReviewOnUi(session, review, [.. seeds], request)), ct)
 					.ConfigureAwait(false);
-				if (joined is null) return Listed.NotReplaced;
+				if (joined is null) return new(Listed.NotReplaced, null);
 				if (joined.Count > 0) _ = session.Background.Run(stopping => JoinAndRefreshReviewAsync(session, joined, () => true, stopping));
-				return Listed.Replaced;
+				return new(Listed.Replaced, null);
 			}
 		} finally {
 			// A failed listing settles what it set out to cover, so a persistent failure isn't retried in a loop.
@@ -206,10 +204,9 @@ public sealed partial class HostCore {
 	}
 
 	// A review of the same source that grew past the limit closes; another open review is left alone.
-	private void RefuseOversizedReviewOnUi(HostSession session, ReviewContext review, int files) {
+	private void CloseOversizedReviewOnUi(HostSession session, ReviewContext review) {
 		if (session.Changes.Review is { } open && open.SameSource(review) && session.Changes.RetireReview(open))
 			PushReviewActionToWeb(session, []);
-		Notify(session, "warn", OversizedReviewNotice(review, files));
 	}
 
 	internal static string OversizedReviewNotice(ReviewContext review, int files) =>
@@ -218,7 +215,6 @@ public sealed partial class HostCore {
 	private EmptyReviewListing FinishEmptyReviewOnUi(HostSession session, ReviewContext review, ReviewRequest request) {
 		var result = session.Changes.FinishEmptyListing(review, request);
 		if (result == EmptyReviewListing.Closed) PushReviewActionToWeb(session, []);
-		if (result is EmptyReviewListing.Closed or EmptyReviewListing.Empty) Notify(session, "info", $"No changes against '{review.Target}'.");
 		return result;
 	}
 
@@ -276,20 +272,5 @@ internal enum Listed {
 	HeadMoved,
 }
 
-/// <summary>What a request did with its review <c>Label</c>.</summary>
-internal sealed record ReviewOpened(ReviewOutcome Outcome, string Label) {
-	public static ReviewOpened No { get; } = new(ReviewOutcome.None, string.Empty);
-}
-
-/// <summary>Whether a review request armed a new review, resumed the one already open, or showed nothing.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<ReviewOutcome>))]
-internal enum ReviewOutcome {
-	[JsonStringEnumMemberName("none")]
-	None,
-
-	[JsonStringEnumMemberName("opened")]
-	Opened,
-
-	[JsonStringEnumMemberName("resumed")]
-	Resumed,
-}
+/// <summary>What a listing did, and why it showed nothing when there is something to say.</summary>
+internal sealed record ReviewListed(Listed Outcome, CommandResult? Refusal);

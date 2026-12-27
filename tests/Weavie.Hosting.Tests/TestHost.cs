@@ -571,6 +571,10 @@ internal sealed class TestHost : IAsyncDisposable {
 		object payload) =>
 		RequestAsync<T>(MessageScope.Session, session.Address, feature, name, payload);
 
+	/// <summary>Diffs <paramref name="session"/> against <paramref name="reference"/>, as its page runs the command.</summary>
+	public Task<JsonElement> DiffAgainstAsync(HostSession session, string reference) =>
+		SessionRequestAsync<JsonElement>(session, "commands", "invoke", new { id = CoreCommands.DiffAgainst, args = new { @ref = reference } });
+
 	/// <summary>Requests a response from the host bus.</summary>
 	public Task<T> HostRequestAsync<T>(string feature, string name, object payload) =>
 		RequestAsync<T>(MessageScope.Host, null, feature, name, payload);

@@ -7,7 +7,6 @@ import type { ReviewView } from "../editor-controller";
 
 /** The tab strip's review entry: opens Review Changes, then switches between its unified and file views. */
 export function ReviewViewSwitch(props: { view: ReviewView | undefined }): JSX.Element {
-  const open = (): void => void runCommandWithFeedback(CommandIds.reviewOpen);
   const segment = (target: ReviewView, label: string, icon: JSX.Element) => (
     <button
       type="button"
@@ -18,8 +17,10 @@ export function ReviewViewSwitch(props: { view: ReviewView | undefined }): JSX.E
       }}
       aria-label={label}
       aria-pressed={props.view === target}
-      title={props.view === target ? label : `${label}${keyHint(CommandIds.reviewOpen)}`}
-      onClick={() => props.view !== target && open()}
+      title={props.view === target ? label : `${label}${keyHint(CommandIds.reviewSwitchView)}`}
+      onClick={() =>
+        props.view !== target && void runCommandWithFeedback(CommandIds.reviewSwitchView)
+      }
     >
       <span class="ui-icon">{icon}</span>
     </button>
@@ -32,7 +33,7 @@ export function ReviewViewSwitch(props: { view: ReviewView | undefined }): JSX.E
           type="button"
           class="editor-review-action editor-review-open ui-button"
           title={`Review Changes${keyHint(CommandIds.reviewOpen)}`}
-          onClick={open}
+          onClick={() => void runCommandWithFeedback(CommandIds.reviewOpen)}
         >
           <span class="ui-icon">
             <Rows3 />

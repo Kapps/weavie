@@ -95,7 +95,7 @@ describe("review command bindings", () => {
       CommandIds.prevChange,
       CommandIds.acceptChange,
       CommandIds.rejectChange,
-      CommandIds.reviewOpen,
+      CommandIds.reviewSwitchView,
       CommandIds.reviewToggleFile,
       CommandIds.reviewToggleContext,
       CommandIds.reviewNextFile,
@@ -112,7 +112,9 @@ describe("review command bindings", () => {
   });
 
   it("opens the captured selected session at an exact file and line", async () => {
-    expect(await run(CommandIds.reviewOpen, { path: "/left/one.ts", line: 17 }, left)).toBe(true);
+    expect(await run(CommandIds.reviewSwitchView, { path: "/left/one.ts", line: 17 }, left)).toBe(
+      true,
+    );
     expect(openReview).toHaveBeenCalledWith(left, "/left/one.ts", 17);
   });
 
@@ -127,7 +129,7 @@ describe("review command bindings", () => {
   });
 
   it("switches review views when no file is addressed", async () => {
-    expect(await run(CommandIds.reviewOpen, undefined, left)).toBe(true);
+    expect(await run(CommandIds.reviewSwitchView, undefined, left)).toBe(true);
     expect(review.switchView).toHaveBeenCalledWith(left);
     expect(openReview).not.toHaveBeenCalled();
   });

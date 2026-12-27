@@ -106,7 +106,7 @@ export function createReviewEditor(options: {
         onClick: (event) => {
           if (tests.click(event)) return;
           if (options.diff.revision !== null && isLineNumber(event.target))
-            void runCommandWithFeedback(CommandIds.reviewOpen, {
+            void runCommandWithFeedback(CommandIds.reviewSwitchView, {
               path: options.diff.path,
               line: event.target.position!.lineNumber,
             });

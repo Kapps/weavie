@@ -59,7 +59,6 @@ async function openPrReview(page: Page): Promise<void> {
   await expect(page.locator(".pr-suggestion-number", { hasText: "#101" })).toBeVisible();
   await page.locator(".session-prompt-input").press("Enter");
   await expect(page.locator(".weavie-inline-toolbar")).toBeVisible({ timeout: 20_000 });
-  await runCommand(page, "Show Session Overview");
   await expect(overview(page)).toBeVisible();
 }
 

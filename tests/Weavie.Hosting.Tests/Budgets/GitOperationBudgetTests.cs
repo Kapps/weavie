@@ -142,7 +142,7 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 	}
 
 	private static Task<JsonElement> DiffAgainstAsync(TestHost host, string reference) =>
-		host.SessionRequestAsync<JsonElement>(host.SelectedSession, "review", "diffAgainst", new { reference });
+		host.DiffAgainstAsync(host.SelectedSession, reference);
 
 	// origin/main holds every file's first version, HEAD changes all of them, and the worktree changes a few more:
 	// a branch review spans every file, a HEAD review only the uncommitted ones.

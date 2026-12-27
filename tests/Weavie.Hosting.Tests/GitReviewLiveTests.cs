@@ -107,7 +107,7 @@ public sealed class GitReviewLiveTests {
 	private static Task<TestHost> OpenAsync() => OpenAsync(_ => { });
 
 	private static Task<JsonElement> DiffAgainstHeadAsync(TestHost host) =>
-		host.SessionRequestAsync<JsonElement>(host.SelectedSession, "review", "diffAgainst", new { reference = "HEAD" });
+		host.DiffAgainstAsync(host.SelectedSession, "HEAD");
 
 	private static Task<JsonElement> SaveAsync(TestHost host, string path, string content) =>
 		host.SessionRequestAsync<JsonElement>(host.SelectedSession, "files", "write", new { path, content });

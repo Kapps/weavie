@@ -147,7 +147,7 @@ public sealed class ReviewChaptersTests {
 		});
 		File.WriteAllText(Path.Combine(host.RepoRoot, "notes.txt"), "notes\nmore\n");
 		File.WriteAllText(Path.Combine(host.RepoRoot, "readme.txt"), "hello\nworld\n");
-		await host.SessionRequestAsync<JsonElement>(host.SelectedSession, "review", "diffAgainst", new { reference = "HEAD" });
+		await host.DiffAgainstAsync(host.SelectedSession, "HEAD");
 		await Wait.UntilAsync(() => host.SelectedSession.Changes.TurnChanges().Count == 2);
 		return host;
 	}

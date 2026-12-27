@@ -566,15 +566,10 @@ describe("a group's question asked in the reply that completes its last step", (
   it("keeps every finding of the closed step in view, whichever turn pinned it or asks", () => {
     const steered = { ...answer[0]!, text: "check the other path" };
     const earlier = [...working, completed("1"), steered, pin("other", "2")];
-    const own: AgentPaneUpdate = {
-      ...kickoff(null, 1),
-      turnId: "3",
-      origin: { kind: "workflow", run: "r-1", visit: 1, purpose: "question" },
-    };
     const prose = (turnId: string) => ({ ...reply(null, "Approve it?"), turnId });
     for (const asked of [
       [question, prose("2")],
-      [completed("2"), own, prose("3")],
+      [completed("2"), ownQuestion, prose("3")],
     ])
       check([proposals("asking"), step("done"), ...earlier, ...asked], (_, drawn) => {
         expect(drawn()).toEqual([
@@ -586,6 +581,91 @@ describe("a group's question asked in the reply that completes its last step", (
           "Approve it?",
         ]);
       });
+  });
+
+  // The group's question as a turn of its own.
+  const ownQuestion: AgentPaneUpdate = {
+    ...kickoff(null, 1),
+    turnId: "3",
+    origin: { kind: "workflow", run: "r-1", visit: 1, purpose: "question" },
+  };
+
+  it("keeps the findings of a step that worked in its own conversation, and counts them on its row", () => {
+    const elsewhere = inGroup(visit(2, "propose", "done", true), { parent: 1 });
+    const asked = [
+      proposals("asking"),
+      elsewhere,
+      {
+        type: "side-conversation-started",
+        providerId: "acp",
+        ...stageConversation,
+        category: "workflow",
+      },
+      kickoff("stage-2", 2),
+      { ...pin("cause", "2"), ...stageConversation },
+      reply("stage-2", "proposed it"),
+      ownQuestion,
+      { ...reply(null, "Approve it?"), turnId: "3" },
+    ];
+    check(asked, (model, drawn) => {
+      const closed = [
+        "proposals:live",
+        "propose:folded",
+        "decision:live",
+        "findings cause",
+        "Approve it?",
+      ];
+      expect(drawn()).toEqual(closed);
+      expect(model.transcript().entries[1]!.findingCount).toBe(1);
+      model.setStageOpen("r-1/2", true);
+      expect(drawn()).toEqual([
+        "proposals:live",
+        "propose:opened",
+        "findings cause",
+        "proposed it",
+        "decision:live",
+        "Approve it?",
+      ]);
+      model.setStageOpen("r-1/2", false);
+      expect(drawn()).toEqual(closed);
+    });
+  });
+
+  it("draws a step's findings once when the group holding its group asks next", () => {
+    const outer = inGroup(visit(1, "outer", "asking", false), { kind: "group" });
+    const inner = inGroup(visit(2, "inner", "done", false), { kind: "group", parent: 1 });
+    const nested = [
+      outer,
+      inner,
+      inGroup(visit(3, "propose", "done", false), { parent: 2 }),
+      kickoff(null, 3),
+      pin("cause", "1"),
+      { ...question, origin: { ...question.origin!, visit: 2 } } as AgentPaneUpdate,
+      reply(null, "Inner?"),
+      completed("1"),
+      ownQuestion,
+      { ...reply(null, "Outer?"), turnId: "3" },
+    ];
+    check(nested, (model, drawn) => {
+      expect(drawn()).toEqual([
+        "outer:live",
+        "inner:folded",
+        "decision:live",
+        "findings cause",
+        "Outer?",
+      ]);
+      model.setStageOpen("r-1/2", true);
+      expect(drawn()).toEqual([
+        "outer:live",
+        "inner:opened",
+        "propose:folded",
+        "decision:open",
+        "findings cause",
+        "Inner?",
+        "decision:live",
+        "Outer?",
+      ]);
+    });
   });
 
   it("heads a later stage's if with the findings of the stage that asked it, never an earlier run's", () => {
@@ -647,6 +727,13 @@ describe("a group's question asked in the reply that completes its last step", (
     expect(lines([...live, reply(null, "Approve it?"), completed("1")])).toEqual([
       "turn-work:1 Worked",
       "turn-work:r-1/1:1 Worked",
+    ]);
+
+    // A step that asks about itself stays one box, with one line.
+    const itself = { ...question, origin: { ...question.origin!, visit: 2 } } as AgentPaneUpdate;
+    const single = [visit(2, "propose", "asking", false), ...working, tool("t1"), itself];
+    expect(lines([...single, reply(null, "Opening it"), tool("t2")])).toEqual([
+      "turn-work:1 Working",
     ]);
   });
 

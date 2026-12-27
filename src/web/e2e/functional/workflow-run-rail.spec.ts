@@ -249,66 +249,70 @@ test("a finished stage folds to its row once the next starts, and opens framed w
   expect((await outcome.boundingBox())!.x).toBe((await name.boundingBox())!.x);
 });
 
-test("a group's question closes its last step and is headed by the findings pinned there", async ({
-  page,
-  weavie,
-}) => {
-  const surface = await createAcpSession(page, "workflow-group-question");
-  await writeWorkflowSource(
-    sessionWorktrees(weavie.workspace)[0]!,
-    "proposing",
-    `id: proposing
+for (const context of ["continue", "fresh"])
+  test(`a group's question closes its last ${context} step and is headed by the findings pinned there`, async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-group-question");
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "proposing",
+      `id: proposing
 description: A proposal the user approves, then a ship.
 stages:
   - id: proposals
     stages:
       - id: propose
+        context: ${context}
         run: { prompt: complete-stage-with-finding }
     then: { ask: "Approve it?", by: user, choices: { approve: ship, revise: proposals } }
   - id: ship
     run: { prompt: Ship it }
 `,
-  );
-  await submitAcpDraft(
-    surface,
-    'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"proposing","inputs":{}}}',
-  );
-  const propose = stageOf(page, surface, "propose");
-  const decision = stageOf(page, surface, "decision");
-  const finding = surface.locator(".agent-virtual-row", { hasText: "The saved warning replays." });
-  const question = surface.locator(".agent-virtual-row", { hasText: "Approve it?" });
-  const order = async (...rows: Locator[]) => {
-    const tops = await Promise.all(rows.map(async (row) => (await row.boundingBox())!.y));
-    expect(tops).toEqual([...tops].sort((a, b) => a - b));
-  };
-  const asked = async () => {
-    await expect(propose).toHaveAttribute("data-rail-state", "folded");
-    await expect(decision.locator(".agent-rail-outcome")).toHaveText("needs you");
-    for (const row of [rowOf(decision), finding, question])
-      await expect(row).toHaveClass(/agent-row-rail-past/);
-    await order(propose, decision, finding, question);
-  };
-  await asked();
+    );
+    await submitAcpDraft(
+      surface,
+      'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"proposing","inputs":{}}}',
+    );
+    const propose = stageOf(page, surface, "propose");
+    const decision = stageOf(page, surface, "decision");
+    const finding = surface.locator(".agent-virtual-row", {
+      hasText: "The saved warning replays.",
+    });
+    const question = surface.locator(".agent-virtual-row", { hasText: "Approve it?" });
+    const order = async (...rows: Locator[]) => {
+      const tops = await Promise.all(rows.map(async (row) => (await row.boundingBox())!.y));
+      expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    };
+    const asked = async () => {
+      await expect(propose).toHaveAttribute("data-rail-state", "folded");
+      await expect(decision.locator(".agent-rail-outcome")).toHaveText("needs you");
+      for (const row of [rowOf(decision), finding, question])
+        await expect(row).toHaveClass(/agent-row-rail-past/);
+      await order(propose, decision, finding, question);
+    };
+    await asked();
 
-  await propose.locator("button[aria-expanded]").click();
-  await expect(propose).toHaveAttribute("data-rail-state", "opened");
-  await expect(finding).toHaveCount(1);
-  await order(propose, finding, decision, question);
-  await propose.locator("button[aria-expanded]").click();
-  await asked();
+    await propose.locator("button[aria-expanded]").click();
+    await expect(propose).toHaveAttribute("data-rail-state", "opened");
+    await expect(finding).toHaveCount(1);
+    await order(propose, finding, decision, question);
+    await propose.locator("button[aria-expanded]").click();
+    await asked();
 
-  await page.reload();
-  await asked();
+    await page.reload();
+    await asked();
 
-  await submitAcpDraft(surface, 'answer-workflow:{"choice":"approve","feedback":""}');
-  await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
-  await expect(stageOf(page, surface, "proposals")).toHaveAttribute("data-rail-state", "folded");
-  await expect(question).toHaveCount(0);
-  await stageOf(page, surface, "proposals").locator("button[aria-expanded]").click();
-  await expect(decision).toHaveAttribute("data-rail-state", "folded");
-  await expect(decision.locator(".agent-rail-outcome")).toHaveText("you answered approve");
-  await expect(decision.locator(".agent-rail-mark")).toHaveText(["1 from you"]);
-});
+    await submitAcpDraft(surface, 'answer-workflow:{"choice":"approve","feedback":""}');
+    await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
+    await expect(stageOf(page, surface, "proposals")).toHaveAttribute("data-rail-state", "folded");
+    await expect(question).toHaveCount(0);
+    await stageOf(page, surface, "proposals").locator("button[aria-expanded]").click();
+    await expect(decision).toHaveAttribute("data-rail-state", "folded");
+    await expect(decision.locator(".agent-rail-outcome")).toHaveText("you answered approve");
+    await expect(decision.locator(".agent-rail-mark")).toHaveText(["1 from you"]);
+  });
 
 const lines = (count: number) =>
   Array.from({ length: count }, (_, index) => `Draft line ${index}.`).join("\\n\\n");

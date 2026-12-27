@@ -193,7 +193,19 @@ export function composeRail(
     entries.push(frame === undefined ? entry : decorate(entry, { railFrame: frame }));
   };
 
+  // The rows of a stage that works in its own conversation, and which of them wait on the user.
+  const rowsElsewhere = (visit: AgentWorkflowVisitRow) => {
+    const conversation = visit.ownConversation && leaf(visit) ? view.conversation(visit) : null;
+    const waiting = new Set(conversation?.pendingRowIndexes);
+    const rows = conversation?.entries.map((row, index) => ({ row, waiting: waiting.has(index) }));
+    return rows?.filter(({ row }) => row.visit === keyOf(visit)) ?? [];
+  };
+  const stageRow = (visit: AgentWorkflowVisitRow, row: AgentTranscriptEntry) =>
+    decorate(row, { turnId: stageTurn(keyOf(visit), row.turnId) });
+
   // A question closes the step before its row, whose findings then head the question's box: the answer rests on them.
+  // When two questions follow one step, the first box shown has them.
+  const heading = new Set<AgentWorkflowVisitRow>();
   const addFindings = (
     asking: AgentWorkflowVisitRow,
     index: number,
@@ -203,35 +215,32 @@ export function composeRail(
       .slice(0, index)
       .flatMap(({ workflowVisit }) => (workflowVisit === undefined ? [] : [workflowVisit]))
       .findLast((visit) => visit.state !== "skipped" && !holding.has(keyOf(visit)));
-    if (step === undefined || step.run !== asking.run || !concealed(keyOf(step))) return;
-    for (const row of owned.get(keyOf(step)) ?? []) {
-      const entry = snapshot.entries[row]!;
-      if (entry.findingRows)
-        add(decorate(entry, { visit: keyOf(asking), asked: true }), false, frame);
-    }
+    if (step?.run !== asking.run || !concealed(keyOf(step)) || heading.has(step)) return;
+    heading.add(step);
+    const rows = [
+      ...rowsElsewhere(step).map(({ row }) => stageRow(step, row)),
+      ...(owned.get(keyOf(step)) ?? []).map((row) => snapshot.entries[row]!),
+    ];
+    for (const row of rows)
+      if (row.findingRows) add(decorate(row, { visit: keyOf(asking), asked: true }), false, frame);
   };
 
   const drawStage = (entry: AgentTranscriptEntry, index: number): void => {
     const visit = entry.workflowVisit!;
     const key = keyOf(visit);
-    const conversation = visit.ownConversation && leaf(visit) ? view.conversation(visit) : null;
-    const stageRow = (row: AgentTranscriptEntry) =>
-      decorate(row, { turnId: stageTurn(key, row.turnId) });
+    const elsewhere = rowsElsewhere(visit);
     const hiddenStage = hidden(key);
     const drawn = state(key, !finished(visit));
-    if (conversation && (hiddenStage || drawn === "folded")) {
-      const waiting = new Set(conversation.pendingRowIndexes);
-      conversation.entries.forEach((row, position) => {
-        if (row.visit !== key) return;
-        if (waiting.has(position)) carried.push(stageRow(row));
-        else if (row.kind === "request" || row.afterAnswer) undrawn.push(stageRow(row));
-      });
-    }
+    if (hiddenStage || drawn === "folded")
+      for (const { row, waiting } of elsewhere) {
+        if (waiting) carried.push(stageRow(visit, row));
+        else if (row.kind === "request" || row.afterAnswer) undrawn.push(stageRow(visit, row));
+      }
     if (hiddenStage) return;
     const early = (owned.get(key) ?? []).filter((row) => row < index);
-    const own = conversation?.entries.some((row) => row.visit === key) ?? false;
     const label = holding.has(key);
-    const content = label ? parents.has(key) || owned.has(key) : owned.has(key) || own;
+    const content = owned.has(key) || (label ? parents.has(key) : elsewhere.length > 0);
+    const findings = findingRowsOf(elsewhere.map(({ row }) => row)).length;
     const frame: AgentRailFrame | undefined =
       !label && drawn !== "folded" && (content || drawn === "live")
         ? { head: entry.id, tone: tone(visit) }
@@ -241,6 +250,7 @@ export function composeRail(
       decorate(entry, {
         railDepth: depth(key),
         railState: drawn,
+        ...(findings ? { findingCount: findings + entry.findingCount! } : {}),
         // Its own rows are its decisions, which carry their marks.
         ...(label ? { railLabel: true, fromYou: 0, findingCount: 0 } : {}),
         ...(content ? {} : { railEmpty: true }),
@@ -254,12 +264,8 @@ export function composeRail(
     if (!label && first !== undefined && snapshot.entries[first]!.asked)
       addFindings(visit, index, frame);
     for (const row of early) add(snapshot.entries[row]!, remainingPending.delete(row), frame);
-    if (conversation === null) return;
     // A stage working elsewhere brings its conversation's rows in after its own while they show.
-    const waiting = new Set(conversation.pendingRowIndexes);
-    conversation.entries.forEach((row, position) => {
-      if (row.visit === key) add(stageRow(row), waiting.has(position), frame);
-    });
+    for (const { row, waiting } of elsewhere) add(stageRow(visit, row), waiting, frame);
   };
 
   const drawDecision = (decision: RailDecision, index: number): AgentRailFrame | null => {
@@ -268,9 +274,9 @@ export function composeRail(
     if (concealed(decision.group)) return null;
     const id = `${group.id}#${decision.key.slice(decision.key.indexOf("#") + 1)}`;
     const drawn = state(decision.key, decision.live);
-    // Waiting on the user it is framed like any open step; its head says it needs them.
-    const waits = decision.live && visit.state !== "asking";
-    const frame: AgentRailFrame = { head: id, tone: waits ? tone(visit) : "past" };
+    // Asking the user, it is framed like any open step; its head says it needs them.
+    const working = decision.live && visit.state !== "asking";
+    const frame: AgentRailFrame = { head: id, tone: working ? tone(visit) : "past" };
     if (decision.first === index) {
       const own = snapshot.entries.filter((_, row) => decisions.get(row) === decision);
       add(

@@ -159,7 +159,9 @@ question asked mid-turn.
   applies.
 - R5.19 A session with no run renders exactly as today. A run with no visit log renders as today.
 - R5.20 A group's question, and any question asked in a completing stage's reply (R3.9), closes the step before it.
-  While that step is folded, its findings are drawn at the top of the question's box; opening the step puts them back.
+  While that step is folded, its findings are drawn at the top of the question's box, whichever conversation it worked
+  in; opening the step puts them back. When two questions follow one step, as when nested groups ask in turn, the first
+  of their boxes that shows has them. A step's question about itself stays in the step's own box.
 
 Acceptance: a headless e2e spec drives a three-stage run with a review loop through the fake agent and asserts: rows
 and marks; that stage one folds when stage two opens; that a group's question folds its last stage and is headed by the

@@ -84,14 +84,13 @@ export class AgentWorkflowExtents {
   enter(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] {
     const opened: AgentTranscriptEntry[] = [];
     const origin = message.origin?.kind === "workflow" ? message.origin : null;
-    if (message.type === questionRow) {
-      this.asks = this.inTurn;
-      this.reachWaiting(sequence, opened);
-    }
+    if (message.type === questionRow) this.reachWaiting(sequence, opened);
     if (origin !== null && (message.type === questionRow || isWorkflowPrompt(message))) {
       this.title(origin.run, sequence, opened);
       const key = origin.visit > 0 ? visitKey(origin.run, origin.visit) : null;
       if (origin.purpose === "stage" && key !== null) this.stage(key, sequence, opened);
+      // A step that asks about itself asks in the box it worked in.
+      if (message.type === questionRow) this.asks ||= this.inTurn && key !== this.span;
       this.span = origin.purpose === "summary" || origin.purpose === "notice" ? null : key;
       if (this.span === this.upcoming) this.upcoming = null;
       // A question asked here about a stage that works elsewhere owns only its own turn here.

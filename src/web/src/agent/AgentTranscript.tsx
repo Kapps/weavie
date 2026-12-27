@@ -1,5 +1,5 @@
 import type { VirtualItem, Virtualizer } from "@tanstack/solid-virtual";
-import { createEffect, createMemo, For, type JSX, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, For, type JSX, on, onCleanup, Show, untrack } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { liveKeyLabel } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
@@ -38,7 +38,11 @@ export function AgentTranscript(props: {
   );
   // Rows flow oldest first; each row's top margin stands in for the unmounted rows above it.
   const rows = createMemo(() => {
-    const items = props.virtualizer.getVirtualItems();
+    // Until an update that both scrolls and folds is done, the virtualizer still has the folded rows.
+    const { entryIndexes } = untrack(() => props.transcript);
+    const items = props.virtualizer
+      .getVirtualItems()
+      .filter((item) => entryIndexes.has(String(item.key)));
     const placed = new Map<VirtualItem["key"], { gap: number; index: number }>();
     let above = props.virtualizer.getTotalSize();
     for (let position = items.length - 1; position >= 0; position--) {

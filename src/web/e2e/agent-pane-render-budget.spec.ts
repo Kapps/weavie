@@ -6,6 +6,7 @@ import {
   publishDelta,
   test,
   wheelUp,
+  workflowRun,
 } from "./harness/agent-pane";
 import {
   deferredPhase,
@@ -97,63 +98,13 @@ test("scrolling while reading reads only the scroll position @perf", async ({
   expect(sample.reads, `the probe must still see Weavie's frames\n${report}`).toBeGreaterThan(0);
 });
 
-// A run whose one working stage holds the whole history: every row is in its frame, and its head pins on scroll.
-const longStage = [
-  {
-    type: "workflow-run",
-    providerId: "acp",
-    itemId: "run:r-1",
-    run: {
-      id: "r-1",
-      workflow: "basic-task",
-      state: "running",
-      startedAtMs: 0,
-      endedAtMs: null,
-      prompt: "",
-      images: [],
-    },
-  },
-  {
-    type: "workflow-visit",
-    providerId: "acp",
-    itemId: "visit:r-1/1",
-    visit: {
-      run: "r-1",
-      id: 1,
-      parent: 0,
-      stage: "change",
-      kind: "work",
-      task: 0,
-      item: "",
-      pass: 1,
-      state: "running",
-      summary: "",
-      reason: "",
-      role: null,
-      ownConversation: false,
-      startedAtMs: 0,
-      endedAtMs: null,
-      attempts: 0,
-    },
-  },
-  {
-    type: "user-message",
-    providerId: "acp",
-    turnId: "stage",
-    itemId: "kickoff",
-    text: "do the stage",
-    origin: { kind: "workflow", run: "r-1", visit: 1, purpose: "stage" },
-  },
-  { type: "turn-completed", providerId: "acp", turnId: "stage", status: "completed" },
-  ...history,
-];
-
 test("scrolling through a long working stage, its head held at the top, reads only the scroll position @perf", async ({
   page,
   openPanes,
 }) => {
   await deferredPhase.run(page);
-  const pane = await openPanes({ "budget-stage": longStage });
+  // Every row is in the stage's frame, and its head pins on scroll.
+  const pane = await openPanes({ "budget-stage": workflowRun({ change: history }) });
   await expect(page.getByText("Answer 59", { exact: true })).toBeVisible();
   await readAway(pane);
   await expect(page.locator(".agent-rail-pinned .agent-rail-name")).toHaveText("change");

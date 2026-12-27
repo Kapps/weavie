@@ -286,6 +286,11 @@ public sealed partial class HostCore {
 		public Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct) =>
 			_core.RenameSessionAsync(TargetOrSource(sessionId), name, ct);
 
+		public Task<CommandResult> StopSetupAsync(string? sessionId) => _core.StopSetupAsync(TargetOrSource(sessionId));
+
+		public Task<CommandResult> RunSetupAsync(string? sessionId, CancellationToken ct) =>
+			_core.RunSetupAsync(TargetOrSource(sessionId), ct);
+
 		public Task<CommandResult> UnloadSessionAsync(
 			string? sessionId,
 			bool stopBackgroundWork,

@@ -21,8 +21,7 @@ public sealed class ProcessCaptureTests : IDisposable {
 
 	[Fact]
 	public async Task DrainsBothStreamsPastThePipeBuffer() {
-		await File.WriteAllTextAsync(Path.Combine(_directory, "flood.txt"), new string('w', FloodBytes));
-		string emit = Pick(posix: "cat flood.txt", windows: "type flood.txt");
+		string emit = await FloodAsync();
 
 		// The deadlock this type exists to prevent: a chatty child fills a pipe nobody is reading and blocks on the
 		// write forever, so only a bounded wait ever ends the call. Reading one stream at a time deadlocks too.
@@ -91,9 +90,11 @@ public sealed class ProcessCaptureTests : IDisposable {
 	[Fact]
 	public async Task CancellationKillsTheTreeAndKeepsWhatTheChildPrinted() {
 		using var cancellation = new CancellationTokenSource();
+		// The child gets past the flood only once the line before it was read: a canceled Windows run drops what wasn't.
 		var run = Run(
 			cancellation.Token,
 			"echo started",
+			await FloodAsync(),
 			Pick(posix: "touch ready", windows: "type nul > ready"),
 			Pick(posix: "sleep 300", windows: "ping -n 300 127.0.0.1 > nul"));
 		await WaitForFileAsync(Path.Combine(_directory, "ready"));
@@ -190,7 +191,7 @@ public sealed class ProcessCaptureTests : IDisposable {
 		var sink = new RecordingSink();
 		var run = ProcessCapture.RunAsync(
 			Group(
-				"perl -MPOSIX -e 'defined(POSIX::setsid()) or die \"setsid: $!\"; open(my $f, \">held\") or die; close $f; exec @ARGV' sleep 600 & echo $!",
+				LeaveSession,
 				"while [ ! -f held ]; do sleep 0.01; done",
 				"echo done"),
 			sink, cancellation.Token);
@@ -237,6 +238,67 @@ public sealed class ProcessCaptureTests : IDisposable {
 		}
 	}
 
+	[Fact]
+	public async Task CancellingAfterTheShellExited_KillsWhatItLeftRunning() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(Shell("echo $$", "sleep 600 & echo $!"), sink, cancellation.Token);
+		await sink.SeenAsync("\n", "");
+		await Wait.UntilAsync(() => Pids(sink.Text(ProcessOutputStream.Out)).Length == 2);
+		int[] pids = Pids(sink.Text(ProcessOutputStream.Out));
+		await Wait.UntilAsync(() => !Running(pids[0]));
+		Assert.False(run.IsCompleted, "The run ended while what the shell left running still held its output.");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		foreach (int pid in pids) await GoneAsync(pid);
+	}
+
+	[Theory]
+	[InlineData("exit 0")]
+	[InlineData("sleep 600")]
+	public async Task AWriterTheKillCantReach_HoldsARunOnlyUntilCancellation_WhichKeepsWhatWasPrinted(string end) {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		using var sink = new HeldSink();
+		// The subshell exits at once, so its child is neither in the shell's tree nor in its session.
+		static string Until(string file) => $"while [ ! -f {file} ]; do sleep 0.01; done";
+		var run = ProcessCapture.RunAsync(
+			Shell(Until("reading"), $"({LeaveSession})", Until("held"), Until("taken"), "echo last", "touch printed", end),
+			sink, cancellation.Token);
+		await File.WriteAllTextAsync(Path.Combine(_directory, "reading"), string.Empty);
+		await sink.Holding.WaitAsync(TimeSpan.FromSeconds(30));
+		await File.WriteAllTextAsync(Path.Combine(_directory, "taken"), string.Empty);
+		await WaitForFileAsync(Path.Combine(_directory, "printed"));
+		// Long enough for the shell to exit in the one case, and for the kill to finish while the last line is still unread.
+		await Task.Delay(100);
+		await cancellation.CancelAsync();
+		await Task.Delay(200);
+		sink.Release();
+
+		try {
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.EndsWith("last\n", sink.Text, StringComparison.Ordinal);
+		} finally {
+			int[] pids = Pids(sink.Text);
+			using var child = Process.GetProcessById(pids[0]);
+			child.Kill();
+		}
+	}
+
+	// Starts a sleep in a session of its own that keeps the output open, prints its id, and creates 'held'.
+	private const string LeaveSession =
+		"perl -MPOSIX -e 'defined(POSIX::setsid()) or die \"setsid: $!\"; open(my $f, \">held\") or die; close $f; exec @ARGV' sleep 600 & echo $!";
+
+	// Whether the process still runs: an ended one that is not reaped yet doesn't.
+	private static bool Running(int pid) {
+		using var ps = Process.Start(new ProcessStartInfo("ps", ["-o", "stat=", "-p", $"{pid}"]) { RedirectStandardOutput = true })!;
+		string state = ps.StandardOutput.ReadToEnd().Trim();
+		return state.Length > 0 && state[0] != 'Z';
+	}
+
 	private static int[] Pids(string output) =>
 		[.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.All(char.IsAsciiDigit)).Select(line => int.Parse(line, CultureInfo.InvariantCulture))];
 
@@ -265,6 +327,12 @@ public sealed class ProcessCaptureTests : IDisposable {
 		}
 	}
 
+	// The command that prints more than a pipe holds.
+	private async Task<string> FloodAsync() {
+		await File.WriteAllTextAsync(Path.Combine(_directory, "flood.txt"), new string('w', FloodBytes));
+		return Pick(posix: "cat flood.txt", windows: "type flood.txt");
+	}
+
 	private Task<ProcessCaptureResult> Run(CancellationToken ct, params string[] commands) => ProcessCapture.RunAsync(Shell(commands), ct);
 
 	private ProcessCaptureRequest Group(params string[] commands) => Shell(commands) with { GroupEndsOnExit = true };
@@ -274,6 +342,27 @@ public sealed class ProcessCaptureTests : IDisposable {
 
 	private sealed class FailingSink : IProcessOutputSink {
 		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) => throw new InvalidOperationException("The sink failed.");
+	}
+
+	// Keeps the first chunk's delivery waiting, so what the child prints next is still in the pipe.
+	private sealed class HeldSink : IProcessOutputSink, IDisposable {
+		private readonly TaskCompletionSource _holding = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly ManualResetEventSlim _released = new();
+		private volatile string _text = "";
+
+		public Task Holding => _holding.Task;
+
+		public string Text => _text;
+
+		public void Release() => _released.Set();
+
+		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
+			_text += System.Text.Encoding.UTF8.GetString(chunk);
+			_holding.TrySetResult();
+			_released.Wait();
+		}
+
+		public void Dispose() => _released.Dispose();
 	}
 
 	private sealed class RecordingSink : IProcessOutputSink {

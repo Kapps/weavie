@@ -132,7 +132,18 @@ their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 `OwnedProcess.StartLeader`: on Unix the child leads a session of its own, with no terminal. Cancelling a run
 kills the child's process tree and every group a listed process leads, which ends what the shell was starting at
 that moment. The run reads its output until every holder closes it, so a setup command can leave a service
-running.
+running. When the shell exits before the holders close, it stays unreaped until they do, so on Unix cancelling
+still kills what it left in its session.
+
+A cancelled run ends once its shell has, and never waits for a holder the kill didn't reach: on Unix a process that
+started a session of its own and whose parent has exited, on Windows any process whose parent has exited. Those keep
+running. On Unix the run first reads what the pipes already hold. A Windows pipe read can't be called off, so
+there the run can miss output it hadn't read yet.
+
+`WorktreeCommandRunner` owns the runs of `worktree.setupCommand` and `worktree.teardownCommand`, one at a time per
+worktree. Deleting the session stops its setup, and closing the host stops every run. Each run holds an update. After
+`worktree.commandNoticeMinutes` the user is told that it is still running, with the last line it printed and a Stop
+button; nothing stops it on its own. A setup that failed or was stopped offers Retry.
 
 A request with `GroupEndsOnExit` (an armed script's run) starts with `OwnedProcess.StartGroup` instead: the child
 leads a process group of its own (a Unix session, set at spawn; a Windows job) with stdin closed. The shell's
@@ -148,4 +159,5 @@ starts in that gap of microseconds is outside the job.
 - File logging to `~/.weavie/logs/<name>.log`, with a verbosity **setting**.
 - A "processes" status panel in the UI, driven by `StateChanged` (state + restart count per child).
 - Extend the kill-on-close orphan guard to the Mac/Linux hosts (`PR_SET_PDEATHSIG` / a process group); only
-  the Windows host has it today (see *Orphan prevention* above).
+  the Windows host has it today (see *Orphan prevention* above). Until then, a setup command that is running when
+  Weavie crashes there is not ended.

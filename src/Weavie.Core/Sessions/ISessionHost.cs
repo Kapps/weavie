@@ -117,6 +117,12 @@ public interface ISessionHost {
 	/// </summary>
 	Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct = default);
 
+	/// <summary>Stops the setup or teardown command running in the worktree of the invoking session, or the given <paramref name="sessionId"/>.</summary>
+	Task<CommandResult> StopSetupAsync(string? sessionId);
+
+	/// <summary>Runs the repo's setup command again in the worktree of the invoking session, or the given <paramref name="sessionId"/>.</summary>
+	Task<CommandResult> RunSetupAsync(string? sessionId, CancellationToken ct = default);
+
 	/// <summary>
 	/// Unloads the invoking session, or the given <paramref name="sessionId"/>, into a dormant chip while keeping its
 	/// worktree. Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>;

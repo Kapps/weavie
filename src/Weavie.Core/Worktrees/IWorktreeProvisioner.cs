@@ -17,23 +17,15 @@ public sealed record WorktreeCommandResult {
 	/// <summary>The process exit code (0 = success); meaningless when <see cref="Ran"/> is false.</summary>
 	public int ExitCode { get; init; }
 
-	/// <summary>Captured standard output.</summary>
-	public string StdOut { get; init; } = "";
+	/// <summary>Whether the run was stopped before the command ended by itself.</summary>
+	public bool Stopped { get; init; }
 
-	/// <summary>Captured standard error.</summary>
-	public string StdErr { get; init; } = "";
+	/// <summary>Everything the command printed, on either stream.</summary>
+	public string Output { get; init; } = "";
 
 	/// <summary>A no-op (nothing configured) or a zero-exit run.</summary>
-	public bool Succeeded => !Ran || ExitCode == 0;
+	public bool Succeeded => !Stopped && (!Ran || ExitCode == 0);
 }
-
-/// <summary>A lifecycle-command event raised so the host can surface progress (toast) and output (log).</summary>
-/// <param name="Phase">Setup or teardown.</param>
-/// <param name="Command">The shell command being run.</param>
-/// <param name="WorktreePath">The worktree the command runs in.</param>
-/// <param name="Result">The outcome on completion; <c>null</c> on the start event.</param>
-public readonly record struct WorktreeCommandEvent(
-	WorktreeCommandPhase Phase, string Command, string WorktreePath, WorktreeCommandResult? Result);
 
 /// <summary>
 /// Runs the user-configured setup (after create) and teardown (before remove) shell commands around a
@@ -41,8 +33,8 @@ public readonly record struct WorktreeCommandEvent(
 /// </summary>
 public interface IWorktreeProvisioner {
 	/// <summary>Runs the configured setup command in <paramref name="worktreePath"/>; a no-op when none is set.</summary>
-	Task<WorktreeCommandResult> RunSetupAsync(string worktreePath, CancellationToken ct);
+	Task<WorktreeCommandResult> RunSetupAsync(string worktreePath);
 
 	/// <summary>Runs the configured teardown command in <paramref name="worktreePath"/>; a no-op when none is set.</summary>
-	Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath, CancellationToken ct);
+	Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath);
 }

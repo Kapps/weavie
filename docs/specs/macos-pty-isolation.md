@@ -50,7 +50,7 @@ assets in its output and publish directories; GUI hosts bundle them.
 
 macOS CI tests session and controlling-terminal ownership, descriptor exclusion,
 signal reset, exact launch errors and immediate PTY teardown. Managed tests cover
-streams, exit results and kill/dispose/wait ordering. A LaunchServices GUI probe
+streams, exit results, kill/dispose/wait ordering and captured short runs. A LaunchServices GUI probe
 asserts that an isolated child and its descendant can be tree-killed while the host
 survives; an unisolated control reports whether the same environment reproduces
 host termination. Full-stack tests exercise native `/clear`, restart and deletion.

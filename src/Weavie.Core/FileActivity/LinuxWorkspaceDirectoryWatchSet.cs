@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Weavie.Core.Terminal;
 
 namespace Weavie.Core.FileActivity;
 
@@ -124,17 +125,17 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet : IWorkspaceDirect
 
 	private unsafe void ReadLoop() {
 		try {
-			var pollFds = stackalloc PollDescriptor[2];
+			var pollFds = stackalloc NativeMethods.PollDescriptor[2];
 			pollFds[0].FileDescriptor = _inotifyFd;
-			pollFds[0].Events = PollIn;
+			pollFds[0].Events = NativeMethods.POLLIN;
 			pollFds[1].FileDescriptor = _stopFd;
-			pollFds[1].Events = PollIn;
+			pollFds[1].Events = NativeMethods.POLLIN;
 			byte[] buffer = new byte[64 * 1024];
 			while (true) {
 				pollFds[0].ReturnedEvents = 0;
 				pollFds[1].ReturnedEvents = 0;
 				FlushExpiredMoves();
-				int result = poll(pollFds, 2, PendingMoveTimeout());
+				int result = NativeMethods.poll(pollFds, 2, PendingMoveTimeout());
 				if (result < 0) {
 					if (Marshal.GetLastPInvokeError() == Interrupted) {
 						continue;
@@ -146,7 +147,7 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet : IWorkspaceDirect
 					continue;
 				}
 
-				if ((pollFds[1].ReturnedEvents & PollIn) != 0) {
+				if ((pollFds[1].ReturnedEvents & NativeMethods.POLLIN) != 0) {
 					return;
 				}
 				if ((pollFds[0].ReturnedEvents & PollFailure) != 0
@@ -154,7 +155,7 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet : IWorkspaceDirect
 					throw new IOException("poll reported a failed workspace watcher descriptor.");
 				}
 
-				if ((pollFds[0].ReturnedEvents & PollIn) != 0) {
+				if ((pollFds[0].ReturnedEvents & NativeMethods.POLLIN) != 0) {
 					ReadAvailableEvents(buffer);
 				}
 			}

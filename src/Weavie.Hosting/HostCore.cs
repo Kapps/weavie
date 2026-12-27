@@ -161,6 +161,8 @@ public sealed partial class HostCore : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(time);
 		_platform = platform;
 		_time = time;
+		_worktreeCommands = new WorktreeCommandRunner(time);
+		ObserveWorktreeCommands();
 		// The build a managed worker actually loaded (its own versions/<build>/ path), or the dev version — surfaced
 		// to the embedded claude so it knows whether it's a remote worker and on which build. See HostRuntimeInfo.
 		_runtime = HostRuntimeInfo.Resolve(platform.Transport, AppContext.BaseDirectory, BuildNumber);
@@ -563,6 +565,8 @@ public sealed partial class HostCore : IAsyncDisposable {
 		Attempt(() => _platform.ApplicationMenu.Activated -= OnApplicationMenuActivated);
 		Attempt(() => _messages.Host.PeerDisconnected -= OnApplicationMenuPeerDisconnected);
 		Attempt(_platform.ApplicationMenu.Clear);
+		// Before the endpoints are waited out: a delete in progress waits for its teardown.
+		await AttemptAsync(() => _worktreeCommands.DisposeAsync().AsTask()).ConfigureAwait(false);
 		await AttemptAsync(() => _messageIngress.DisposeAsync().AsTask()).ConfigureAwait(false);
 		await AttemptAsync(() => _messages.Host.QuiesceAsync()).ConfigureAwait(false);
 		await AttemptAsync(DisposeSystemNotificationsAsync).ConfigureAwait(false);

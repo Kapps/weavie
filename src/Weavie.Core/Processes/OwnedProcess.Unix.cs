@@ -35,8 +35,8 @@ public sealed partial class OwnedProcess {
 		try {
 			info.FileName = command;
 			return OperatingSystem.IsMacOS()
-				? StartMac(info, lead == Lead.EndsWithIt)
-				: lead != Lead.None ? StartLinuxLeader(info, lead == Lead.EndsWithIt)
+				? StartMac(info, lead)
+				: lead != Lead.None ? StartLinuxLeader(info, lead)
 				: new OwnedProcess(Process.Start(info) ?? throw new IOException($"Could not start '{command}'."));
 		} finally {
 			info.FileName = original;
@@ -44,12 +44,13 @@ public sealed partial class OwnedProcess {
 	}
 
 	// A natively spawned child: every macOS child, and a Linux group leader. Its exit is observed before it is reaped,
-	// so a group that ends with it is ended while its id still names that group. That group's output, and all output on
-	// Linux, is a pipe stream, whose pending read its disposal ends.
-	private OwnedProcess(int pid, int input, int output, int error, ProcessStartInfo info, bool group) {
+	// so a group that ends with it is ended while its id still names that group. A leader's output is a pipe stream, whose
+	// pending read its disposal or a cancellation ends.
+	private OwnedProcess(int pid, int input, int output, int error, ProcessStartInfo info, Lead lead) {
 		Id = pid;
-		_group = group;
-		bool stream = group || OperatingSystem.IsLinux();
+		_group = lead == Lead.EndsWithIt;
+		if (lead != Lead.Outlives) Release();
+		bool stream = lead != Lead.None;
 		StandardInput = new StreamWriter(OpenPipe(input, FileAccess.Write), info.StandardInputEncoding ?? new UTF8Encoding(false)) { AutoFlush = true };
 		StandardOutput = new StreamReader(stream ? OpenReadPipe(output) : OpenPipe(output, FileAccess.Read), info.StandardOutputEncoding ?? Encoding.UTF8);
 		StandardError = new StreamReader(stream ? OpenReadPipe(error) : OpenPipe(error, FileAccess.Read), info.StandardErrorEncoding ?? Encoding.UTF8);
@@ -63,8 +64,20 @@ public sealed partial class OwnedProcess {
 	private static AnonymousPipeClientStream OpenReadPipe(int fd) =>
 		new(PipeDirection.In, new SafePipeHandle(fd, ownsHandle: true));
 
+	/// <summary>Reads what a Unix <see cref="StartLeader"/> child's output already holds, without waiting for more; 0 when that is nothing.</summary>
+	internal static unsafe int ReadAvailable(Stream output, byte[] buffer) {
+		int fd = (int)((PipeStream)output).SafePipeHandle.DangerousGetHandle();
+		var pipe = new PollDescriptor { FileDescriptor = fd, Events = POLLIN };
+		nint result;
+		do { result = poll(&pipe, 1, 0); } while (result < 0 && Marshal.GetLastPInvokeError() == EINTR);
+		if (result > 0) result = read(fd, buffer, (nuint)buffer.Length);
+		return result < 0 ? throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read a child's output.") : (int)result;
+	}
+
 	private void WaitNative() {
 		int rc = OperatingSystem.IsMacOS() ? weavie_process_wait(Id) : WaitLinux(Id);
+		_ended.TrySetResult();
+		_released.Task.Wait();
 		lock (_gate) {
 			int code = 0;
 			if (rc == 0) {
@@ -77,7 +90,7 @@ public sealed partial class OwnedProcess {
 	}
 
 	// A session, not just a group: a background group keeps the host's terminal, and an interactive shell stops itself there.
-	private static unsafe OwnedProcess StartLinuxLeader(ProcessStartInfo info, bool group) {
+	private static unsafe OwnedProcess StartLinuxLeader(ProcessStartInfo info, Lead lead) {
 		if (info.Arguments.Length != 0) {
 			throw new ArgumentException("Owned children use ArgumentList, not an unparsed argument string.", nameof(info));
 		}
@@ -109,7 +122,7 @@ public sealed partial class OwnedProcess {
 				int rc = posix_spawn(out int pid, info.FileName, actions, attr, argv.Pointer, envp.Pointer);
 				if (rc != 0) throw new Win32Exception(rc, $"Could not start '{info.FileName}': {Marshal.GetPInvokeErrorMessage(rc)}.");
 				started = true;
-				return new OwnedProcess(pid, pipes[1], pipes[2], pipes[4], info, group);
+				return new OwnedProcess(pid, pipes[1], pipes[2], pipes[4], info, lead);
 			} finally {
 				posix_spawn_file_actions_destroy(actions);
 				posix_spawnattr_destroy(attr);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Weavie.Core.Commands;
 using Weavie.Core.Sessions;
+using Weavie.Core.Worktrees;
 using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Messaging;
 
@@ -184,6 +185,12 @@ public sealed partial class HostCore {
 				&& _time.GetElapsedTime(lastInput, now) < RecentInputGrace) {
 				holds.Add((label, RecentInput));
 			}
+		}
+
+		// Restarting would end the command for good: setup runs once per worktree, teardown once per delete.
+		foreach (var run in _worktreeCommands.Running) {
+			string label = _sessions?.Find(SessionSlot.IdFor(run.WorktreePath))?.Label ?? WorktreeLabel(run.WorktreePath);
+			holds.Add((label, run.Phase == WorktreeCommandPhase.Setup ? "worktree-setup" : "worktree-teardown"));
 		}
 
 		return holds;

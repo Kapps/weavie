@@ -97,19 +97,6 @@ public sealed partial class HostCore {
 		var fileSystem = new LocalFileSystem();
 		// Backs the repo's settings (worktree.setupCommand, test.profile) from its out-of-repo overlay.
 		_settings.RegisterWorkspace(root);
-		var provisioner = new ShellWorktreeProvisioner(
-			() => _settings.RequireString(CoreSettings.WorktreeSetupCommand, root),
-			() => _settings.RequireString(CoreSettings.WorktreeTeardownCommand, root));
-		provisioner.Starting += OnWorktreeCommandStarting;
-		provisioner.Finished += OnWorktreeCommandFinished;
-		WorktreeManager? worktrees = null;
-		if (isRepository) {
-			var registry = new WorktreeRegistry(fileSystem, WeaviePaths.WorkspaceWorktreesFile(id));
-			registry.Log += line => Console.WriteLine($"[worktrees] {line}");
-			worktrees = new WorktreeManager(git, registry, root, WeaviePaths.WorkspaceWorktreesDir(id), provisioner);
-			worktrees.Log += line => Console.WriteLine($"[worktree] {line}");
-		}
-
 		var corrections = new CorrectionCorpus(fileSystem, WeaviePaths.WorkspaceCorrectionsFile(id));
 		corrections.Log += Log;
 		var recentFiles = new RecentFilesStore(fileSystem, WeaviePaths.WorkspaceRecentFilesFile(id));
@@ -123,6 +110,15 @@ public sealed partial class HostCore {
 			() => new SuggestionSignals(corrections.Count, _decisionHistory.Summary(), _playedWithoutPlainLanguage));
 		// Its count gates the corrections.learn card.
 		corrections.Changed += suggestions.Evaluate;
+		var provisioner = NewWorktreeProvisioner(root, suggestions.Probed);
+		WorktreeManager? worktrees = null;
+		if (isRepository) {
+			var registry = new WorktreeRegistry(fileSystem, WeaviePaths.WorkspaceWorktreesFile(id));
+			registry.Log += line => Console.WriteLine($"[worktrees] {line}");
+			worktrees = new WorktreeManager(git, registry, root, WeaviePaths.WorkspaceWorktreesDir(id), provisioner);
+			worktrees.Log += line => Console.WriteLine($"[worktree] {line}");
+		}
+
 		return new Repo {
 			Root = root,
 			Worktrees = worktrees,
@@ -200,50 +196,4 @@ public sealed partial class HostCore {
 			?? throw new GitException($"'{path}' isn't in a git repository.");
 		return (toplevel, (await git.ListWorktreesAsync(path, ct).ConfigureAwait(false))[0].Path);
 	}
-
-	/// <summary>Runs the repo's setup command in the background, once its auto-config has written one.</summary>
-	private void StartWorktreeSetup(Repo repo, string worktreePath) => _ = Task.Run(async () => {
-		try {
-			await repo.Suggestions.Probed.ConfigureAwait(false);
-			// Not tied to the create command's lifetime — a returning command must not cancel the setup.
-			await repo.Provisioner.RunSetupAsync(worktreePath, CancellationToken.None).ConfigureAwait(false);
-		} catch (Exception ex) {
-			Console.WriteLine($"[weavie] worktree setup command failed to run: {ex}");
-			_ui.Post(() => Notify(
-				"warn", $"Worktree setup for '{WorktreeLabel(worktreePath)}' couldn't run: {ex.Message}"));
-		}
-	});
-
-	private void OnWorktreeCommandStarting(WorktreeCommandEvent e) {
-		string label = WorktreeLabel(e.WorktreePath);
-		string message = e.Phase == WorktreeCommandPhase.Setup
-			? $"Setting up worktree '{label}'… ({e.Command})"
-			: $"Cleaning up worktree '{label}'… ({e.Command})";
-		_ui.Post(() => Notify("info", message));
-	}
-
-	private void OnWorktreeCommandFinished(WorktreeCommandEvent e) {
-		var result = e.Result!;
-		string label = WorktreeLabel(e.WorktreePath);
-		string phase = e.Phase == WorktreeCommandPhase.Setup ? "setup" : "teardown";
-		string output = string.Join(
-			Environment.NewLine,
-			new[] { result.StdOut, result.StdErr }.Where(s => !string.IsNullOrWhiteSpace(s)));
-		if (output.Length > 0) {
-			Console.WriteLine($"[worktree-{phase}] {e.Command} (exit {result.ExitCode}) in {e.WorktreePath}{Environment.NewLine}{output}");
-		}
-
-		_ui.Post(() => {
-			if (result.Succeeded) {
-				Notify("info", e.Phase == WorktreeCommandPhase.Setup
-					? $"Worktree '{label}' is ready."
-					: $"Worktree '{label}' cleaned up.");
-			} else {
-				Notify("warn", $"Worktree {phase} command failed (exit {result.ExitCode}) — see console.");
-			}
-		});
-	}
-
-	private static string WorktreeLabel(string path) =>
-		Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 }

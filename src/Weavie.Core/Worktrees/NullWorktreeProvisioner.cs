@@ -9,10 +9,10 @@ public sealed class NullWorktreeProvisioner : IWorktreeProvisioner {
 	}
 
 	/// <inheritdoc/>
-	public Task<WorktreeCommandResult> RunSetupAsync(string worktreePath, CancellationToken ct) =>
+	public Task<WorktreeCommandResult> RunSetupAsync(string worktreePath) =>
 		Task.FromResult(new WorktreeCommandResult { Ran = false });
 
 	/// <inheritdoc/>
-	public Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath, CancellationToken ct) =>
+	public Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath) =>
 		Task.FromResult(new WorktreeCommandResult { Ran = false });
 }

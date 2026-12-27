@@ -86,6 +86,12 @@ public static class SessionCommands {
 	/// <summary>Unloads the invoking session, or the <c>id</c> arg, into a dormant chip while keeping its worktree.</summary>
 	public const string UnloadSession = "weavie.session.unload";
 
+	/// <summary>Stops the setup or teardown command running in the worktree of the invoking session, or of the <c>id</c> arg.</summary>
+	public const string StopSetup = "weavie.session.stopSetup";
+
+	/// <summary>Runs the repo's setup command again in the worktree of the invoking session, or of the <c>id</c> arg.</summary>
+	public const string RunSetup = "weavie.session.runSetup";
+
 	/// <summary>Opens the session on the workspace's home folder: the way back after that session was deleted.</summary>
 	public const string OpenHomeSession = "weavie.session.openHome";
 
@@ -424,6 +430,38 @@ public static class SessionCommands {
 				+ "scripts until it is loaded again; without it the command refuses and lists them\"}}",
 		});
 
+		// Outside the lifecycle lane: a delete holds it while its teardown runs, and that is one of the runs to stop.
+		registry.Register(new CommandDefinition {
+			Id = StopSetup,
+			Scope = CommandScope.Host,
+			Title = "Stop Worktree Setup",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Session",
+			Description = "Stop the worktree setup command running for the invoking session, or the session named by "
+				+ "'id', with what it started; a program that detached itself keeps running. The worktree is left as far as setup got; "
+				+ "weavie.session.runSetup runs it again. Also stops a teardown command, and the delete it belongs to "
+				+ "then goes on.",
+			Aliases = ["stop setup", "cancel setup", "kill setup", "setup stuck", "stop worktree cleanup"],
+			ArgsSchemaJson = """{"id":{"type":"string","description":"Session whose setup to stop; omit for the invoking session"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = RunSetup,
+			SharedExecutionLane = LifecycleExecutionLane,
+			LanePerSession = true,
+			Scope = CommandScope.Host,
+			Title = "Run Worktree Setup",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Session",
+			Description = "Run the repository's setup command (worktree.setupCommand) again in the worktree of the "
+				+ "invoking session, or the session named by 'id', in the background. A new worktree runs it once by "
+				+ "itself; use this after it failed, was stopped, or was changed.",
+			Aliases = ["retry setup", "rerun setup", "run setup again", "set up worktree", "reinstall dependencies"],
+			ArgsSchemaJson = """{"id":{"type":"string","description":"Session whose worktree to set up; omit for the invoking session"}}""",
+		});
+
 		registry.Register(new CommandDefinition {
 			Id = DeleteSession,
 			SharedExecutionLane = LifecycleExecutionLane,
@@ -586,6 +624,8 @@ public static class SessionCommands {
 			dispatcher.RegisterHandler(OpenHomeSession, (_, ct) => host.OpenHomeSessionAsync(ct)),
 			dispatcher.RegisterHandler(ForgetRepo, (argsJson, ct) => host.ForgetRepoAsync(GetString(argsJson, "repo"), ct)),
 			dispatcher.RegisterHandler(RenameSession, (argsJson, ct) => host.RenameSessionAsync(GetString(argsJson, "id"), GetString(argsJson, "name"), ct)),
+			dispatcher.RegisterHandler(StopSetup, (argsJson, _) => host.StopSetupAsync(GetString(argsJson, "id"))),
+			dispatcher.RegisterHandler(RunSetup, (argsJson, ct) => host.RunSetupAsync(GetString(argsJson, "id"), ct)),
 			dispatcher.RegisterContextualHandler(
 				UnloadSession,
 				(argsJson, context, ct) => host.UnloadSessionAsync(

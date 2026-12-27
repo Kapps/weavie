@@ -260,13 +260,11 @@ language is a workspace-level fact and the test profile must light up run-lenses
 session immediately** — not only once the user makes a worktree.
 
 `worktree.setupCommand` is consumed one layer down, per-worktree: `HostCore.StartWorktreeSetup`
-(`src/Weavie.Hosting/HostCore.Sessions.cs:241`) fires on worktree *create* (`NewSession` and the
+(`src/Weavie.Hosting/HostCore.WorktreeCommands.cs`) fires on worktree *create* (`NewSession` and the
 fresh-worktree branch of `AttachExistingSession`) and runs `ShellWorktreeProvisioner.RunSetupAsync`,
-which reads the command through a **live** `Func<string?>` getter bound to
-`_settings.GetString("worktree.setupCommand", WorkspaceRoot)`. Because workspace open precedes any
-worktree create and the getter is read at run time, an open-time write is always in place before the
-first setup runs. No new hook is needed — detection just fills the setting the existing seam already
-reads live.
+which waits for the repo's probe to end and then reads the setting **live**. An open-time write is
+therefore always in place before the first setup runs. No new hook is needed — detection just fills
+the setting the existing seam already reads live.
 
 ## Resolved / open questions
 

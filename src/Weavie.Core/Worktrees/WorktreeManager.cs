@@ -223,7 +223,7 @@ public sealed class WorktreeManager {
 			// Teardown while the tree still exists; best-effort (a non-zero exit is surfaced, not aborting), past the
 			// dirty guard. Only where setup ran: a discovered checkout Weavie never provisioned gets no teardown.
 			if (Owns(normalized)) {
-				await _provisioner.RunTeardownAsync(path, ct).ConfigureAwait(false);
+				await _provisioner.RunTeardownAsync(path).ConfigureAwait(false);
 			}
 
 			if (IsWithinWorktreesDir(normalized)) {

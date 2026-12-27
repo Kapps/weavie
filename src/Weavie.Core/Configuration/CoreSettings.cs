@@ -44,6 +44,9 @@ public static class CoreSettings {
 	/// <summary>The worktree teardown command setting.</summary>
 	public const string WorktreeTeardownCommand = "worktree.teardownCommand";
 
+	/// <summary>How many minutes a worktree setup or teardown command runs before the user is told.</summary>
+	public const string WorktreeCommandNoticeMinutes = "worktree.commandNoticeMinutes";
+
 	/// <summary>Builds a registry pre-loaded with the built-in settings (workspace, shell, claude path, worktree commands, fonts, editor, theme, diagnostics).</summary>
 	public static SettingsRegistry CreateRegistry() {
 		var registry = new SettingsRegistry();
@@ -434,6 +437,22 @@ public static class CoreSettings {
 				"worktree cleanup command", "deprovision worktree"],
 			Apply = ApplyMode.NextSession,
 			Default = "",
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = WorktreeCommandNoticeMinutes,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Repo,
+			Description = "How many minutes a worktree setup or teardown command may run before Weavie says it is still "
+				+ "running, with the last line it printed and a button to stop it. The command is never stopped on its "
+				+ "own. Raise it for a repo whose setup normally takes longer.",
+			Aliases = ["setup timeout", "worktree setup timeout", "slow setup notice", "setup taking too long",
+				"stuck setup warning"],
+			Apply = ApplyMode.NextSession,
+			Default = 5L,
+			Validate = static value => value is long minutes and >= 1 and <= 1440
+				? ValidationResult.Success
+				: ValidationResult.Failure("must be between 1 and 1440 minutes"),
 		});
 
 		WindowZoom.Register(registry);

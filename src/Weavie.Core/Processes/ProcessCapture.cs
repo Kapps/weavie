@@ -41,9 +41,9 @@ public static class ProcessCapture {
 
 	/// <summary>
 	/// Runs <paramref name="request"/> to completion, handing <paramref name="sink"/> each chunk of output as it
-	/// arrives. If <paramref name="ct"/> fires first the child's process tree is killed and, once the sink holds all
-	/// the child printed, an <see cref="OperationCanceledException"/> is thrown. A
-	/// <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> run ends as that property describes.
+	/// arrives, until every holder of its output closes it. If <paramref name="ct"/> fires first the child's process
+	/// tree is killed and, once the sink holds all the child printed, an <see cref="OperationCanceledException"/> is
+	/// thrown. A <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> run ends as that property describes.
 	/// </summary>
 	public static async Task<ProcessExit> RunAsync(ProcessCaptureRequest request, IProcessOutputSink sink, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
@@ -76,17 +76,25 @@ public static class ProcessCapture {
 				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
 				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery));
 			try {
-				await process.WaitForExitAsync(ct).ConfigureAwait(false);
+				await process.Ended.WaitAsync(ct).ConfigureAwait(false);
+				await stdin.WaitAsync(ct).ConfigureAwait(false);
+				await output.WaitAsync(ct).ConfigureAwait(false);
 			} catch (OperationCanceledException) {
+				bool leftBehind = process.Ended.IsCompleted;
 				KillTree(process);
-				await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-				await stdin.ConfigureAwait(false);
-				await output.ConfigureAwait(false);
+				await process.Ended.ConfigureAwait(false);
+				if (leftBehind) {
+					// The child ended before the kill, so only what it left running can still hold the pipes.
+					delivery.End();
+				} else {
+					await stdin.ConfigureAwait(false);
+					await output.ConfigureAwait(false);
+				}
 				throw;
 			}
 
-			await stdin.ConfigureAwait(false);
-			await output.ConfigureAwait(false);
+			process.Release();
+			await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
 			return new ProcessExit(process.ExitCode, null);
 		}
 	}
@@ -120,8 +128,6 @@ public static class ProcessCapture {
 	private static async Task PumpGroupAsync(OwnedProcess process, Stream pipe, ProcessOutputStream stream, Delivery delivery) {
 		try {
 			await PumpAsync(pipe, stream, delivery).ConfigureAwait(false);
-		} catch (Exception) when (delivery.Ended) {
-			// The run is over and disposed a pipe that a process outside the group still held.
 		} catch {
 			process.KillGroup();
 			throw;
@@ -168,8 +174,12 @@ public static class ProcessCapture {
 	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
 		byte[] buffer = new byte[81920];
 		int read;
-		while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
-			delivery.Write(stream, buffer.AsSpan(0, read));
+		try {
+			while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
+				delivery.Write(stream, buffer.AsSpan(0, read));
+			}
+		} catch (Exception) when (delivery.Ended) {
+			// The run is over and disposed a pipe that a process the kill didn't reach still held.
 		}
 	}
 

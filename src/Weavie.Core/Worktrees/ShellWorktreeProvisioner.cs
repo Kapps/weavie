@@ -1,67 +1,36 @@
-using Weavie.Core.Processes;
-
 namespace Weavie.Core.Worktrees;
 
 /// <summary>
-/// Runs the configured <c>worktree.setupCommand</c> / <c>worktree.teardownCommand</c> through the platform shell
-/// in the worktree, capturing output. Command strings are read live through the injected getters, so an edited setting takes effect next run; failures are reported via <see cref="Finished"/>, never swallowed.
+/// Runs one repo's configured <c>worktree.setupCommand</c> / <c>worktree.teardownCommand</c> on the host's
+/// <see cref="WorktreeCommandRunner"/>. Settings are read live through the injected getters, so an edit takes effect next run.
 /// </summary>
 public sealed class ShellWorktreeProvisioner : IWorktreeProvisioner {
-	private readonly Func<string?> _setupCommand;
-	private readonly Func<string?> _teardownCommand;
+	private readonly WorktreeCommandRunner _runner;
+	private readonly Func<Task<string>> _setupCommand;
+	private readonly Func<string> _teardownCommand;
+	private readonly Func<TimeSpan> _noticeAfter;
 
 	/// <summary>
-	/// Creates a provisioner reading the setup/teardown command strings from <paramref name="setupCommand"/>
-	/// and <paramref name="teardownCommand"/>, evaluated fresh on each run.
+	/// Creates a provisioner for the commands <paramref name="setupCommand"/> and <paramref name="teardownCommand"/>
+	/// return, each reported as long-running after <paramref name="noticeAfter"/>.
 	/// </summary>
-	public ShellWorktreeProvisioner(Func<string?> setupCommand, Func<string?> teardownCommand) {
+	public ShellWorktreeProvisioner(
+		WorktreeCommandRunner runner, Func<Task<string>> setupCommand, Func<string> teardownCommand, Func<TimeSpan> noticeAfter) {
+		ArgumentNullException.ThrowIfNull(runner);
 		ArgumentNullException.ThrowIfNull(setupCommand);
 		ArgumentNullException.ThrowIfNull(teardownCommand);
+		ArgumentNullException.ThrowIfNull(noticeAfter);
+		_runner = runner;
 		_setupCommand = setupCommand;
 		_teardownCommand = teardownCommand;
+		_noticeAfter = noticeAfter;
 	}
-
-	/// <summary>Raised just before a configured command runs (<see cref="WorktreeCommandEvent.Result"/> is null).</summary>
-	public event Action<WorktreeCommandEvent>? Starting;
-
-	/// <summary>Raised when a command finishes, carrying its <see cref="WorktreeCommandResult"/>.</summary>
-	public event Action<WorktreeCommandEvent>? Finished;
 
 	/// <inheritdoc/>
-	public Task<WorktreeCommandResult> RunSetupAsync(string worktreePath, CancellationToken ct) =>
-		RunAsync(WorktreeCommandPhase.Setup, _setupCommand(), worktreePath, ct);
+	public Task<WorktreeCommandResult> RunSetupAsync(string worktreePath) =>
+		_runner.RunAsync(WorktreeCommandPhase.Setup, worktreePath, _setupCommand, _noticeAfter());
 
 	/// <inheritdoc/>
-	public Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath, CancellationToken ct) =>
-		RunAsync(WorktreeCommandPhase.Teardown, _teardownCommand(), worktreePath, ct);
-
-	private async Task<WorktreeCommandResult> RunAsync(
-		WorktreeCommandPhase phase, string? command, string worktreePath, CancellationToken ct) {
-		ArgumentException.ThrowIfNullOrEmpty(worktreePath);
-		if (string.IsNullOrWhiteSpace(command)) {
-			return new WorktreeCommandResult { Ran = false };
-		}
-
-		Starting?.Invoke(new WorktreeCommandEvent(phase, command, worktreePath, null));
-		var result = await ExecuteAsync(command, worktreePath, ct).ConfigureAwait(false);
-		Finished?.Invoke(new WorktreeCommandEvent(phase, command, worktreePath, result));
-		return result;
-	}
-
-	private static async Task<WorktreeCommandResult> ExecuteAsync(string command, string worktreePath, CancellationToken ct) {
-		var result = await ProcessCapture.RunAsync(SetupShell.Request(command, worktreePath), ct).ConfigureAwait(false);
-		// A shell that couldn't start is a failed run, not a throw, so setup can't crash session creation nor teardown block removal.
-		return result.StartFailure is { } failure
-			? new WorktreeCommandResult {
-				Ran = true,
-				ExitCode = -1,
-				StdErr = $"Unable to start the shell to run the command: {failure.Message}",
-			}
-			: new WorktreeCommandResult {
-				Ran = true,
-				ExitCode = result.ExitCode,
-				StdOut = result.StdOut,
-				StdErr = result.StdErr,
-			};
-	}
+	public Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath) =>
+		_runner.RunAsync(WorktreeCommandPhase.Teardown, worktreePath, () => Task.FromResult(_teardownCommand()), _noticeAfter());
 }

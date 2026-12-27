@@ -190,7 +190,7 @@ public sealed class ProcessCaptureTests : IDisposable {
 		var sink = new RecordingSink();
 		var run = ProcessCapture.RunAsync(
 			Group(
-				"perl -MPOSIX -e 'defined(POSIX::setsid()) or die \"setsid: $!\"; open(my $f, \">held\") or die; close $f; exec @ARGV' sleep 600 & echo $!",
+				LeaveSession,
 				"while [ ! -f held ]; do sleep 0.01; done",
 				"echo done"),
 			sink, cancellation.Token);
@@ -235,6 +235,55 @@ public sealed class ProcessCaptureTests : IDisposable {
 			using var child = Process.GetProcessById(pid);
 			child.Kill();
 		}
+	}
+
+	[Fact]
+	public async Task CancellingAfterTheShellExited_KillsWhatItLeftRunning() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(Shell("echo $$", "sleep 600 & echo $!"), sink, cancellation.Token);
+		await sink.SeenAsync("\n", "");
+		await Wait.UntilAsync(() => Pids(sink.Text(ProcessOutputStream.Out)).Length == 2);
+		int[] pids = Pids(sink.Text(ProcessOutputStream.Out));
+		await Wait.UntilAsync(() => !Running(pids[0]));
+		Assert.False(run.IsCompleted, "The run ended while what the shell left running still held its output.");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		foreach (int pid in pids) await GoneAsync(pid);
+	}
+
+	[Fact]
+	public async Task AWriterThatLeftTheSessionOfAnExitedShell_HoldsARunOnlyUntilCancellation() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(Shell(LeaveSession, "while [ ! -f held ]; do sleep 0.01; done", "echo $$"), sink, cancellation.Token);
+		await Wait.UntilAsync(() => Pids(sink.Text(ProcessOutputStream.Out)).Length == 2);
+		int[] pids = Pids(sink.Text(ProcessOutputStream.Out));
+		try {
+			await Wait.UntilAsync(() => !Running(pids[1]));
+
+			await cancellation.CancelAsync();
+
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		} finally {
+			using var child = Process.GetProcessById(pids[0]);
+			child.Kill();
+		}
+	}
+
+	// Starts a sleep in a session of its own that keeps the output open, prints its id, and creates 'held'.
+	private const string LeaveSession =
+		"perl -MPOSIX -e 'defined(POSIX::setsid()) or die \"setsid: $!\"; open(my $f, \">held\") or die; close $f; exec @ARGV' sleep 600 & echo $!";
+
+	// Whether the process still runs: an ended one that is not reaped yet doesn't.
+	private static bool Running(int pid) {
+		using var ps = Process.Start(new ProcessStartInfo("ps", ["-o", "stat=", "-p", $"{pid}"]) { RedirectStandardOutput = true })!;
+		string state = ps.StandardOutput.ReadToEnd().Trim();
+		return state.Length > 0 && state[0] != 'Z';
 	}
 
 	private static int[] Pids(string output) =>

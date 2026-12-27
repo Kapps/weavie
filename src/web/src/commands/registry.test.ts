@@ -314,18 +314,16 @@ describe("dispatchCommand — core commands", () => {
     ]);
   });
 
-  it("routes a session lifecycle command to the exact selected session", async () => {
-    setCatalog("local", [{ ...cmd(CommandIds.unloadSession, "core"), scope: "host" }]);
+  it.each([
+    CommandIds.unloadSession,
+    CommandIds.stopSetup,
+    CommandIds.runSetup,
+  ])("routes %s to the exact selected session", async (id) => {
+    setCatalog("local", [{ ...cmd(id, "core"), scope: "host" }]);
 
-    await reg.dispatchCommand(CommandIds.unloadSession);
+    await reg.dispatchCommand(id);
 
-    expect(env.invokeCalls).toEqual([
-      {
-        backendId: "local",
-        id: CommandIds.unloadSession,
-        args: { id: "selected-slot" },
-      },
-    ]);
+    expect(env.invokeCalls).toEqual([{ backendId: "local", id, args: { id: "selected-slot" } }]);
   });
 
   it("requires an explicit target when recreating instead of filling the selected session", async () => {

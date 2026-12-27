@@ -129,7 +129,7 @@ async function restart(): Promise<boolean> {
       !(await askRestart({
         title: `Update to ${buildName(review.target)}?`,
         warning:
-          "Restarting ends running turns, scheduled wake-ups and terminals. They won't resume, and unsent messages may be lost.",
+          "Restarting ends running turns, worktree setups, scheduled wake-ups and terminals. They won't resume, and unsent messages may be lost.",
         ending: () => ending,
       }))
     )

@@ -16,6 +16,8 @@ export const holdReasonText = {
   "needs-input": "Claude awaits input",
   "shell-job": "shell job running",
   "waiting-on-task": "waiting on a scheduled task",
+  "worktree-setup": "worktree setup running",
+  "worktree-teardown": "worktree cleanup running",
   "recent-input": "recent keyboard input",
   terminal: "terminal open",
 } as const;
@@ -54,7 +56,7 @@ export async function guardUpdateRestart(
     (await askRestart({
       title: "Restart and end this work?",
       warning:
-        "Restarting ends running turns, scheduled wake-ups and terminals. They won't resume.",
+        "Restarting ends running turns, worktree setups, scheduled wake-ups and terminals. They won't resume.",
       ending,
     }));
   return interrupt

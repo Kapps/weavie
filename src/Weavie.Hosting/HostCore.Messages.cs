@@ -226,6 +226,8 @@ public sealed partial class HostCore {
 			SessionCommands.OpenHomeSession => await OpenHomeSessionAsync(ct).ConfigureAwait(false),
 			SessionCommands.ForgetRepo => await ForgetRepoAsync(ReadString(args, "repo"), ct).ConfigureAwait(false),
 			SessionCommands.RenameSession => await RenameSessionAsync(id, ReadString(args, "name"), ct).ConfigureAwait(false),
+			SessionCommands.StopSetup => await StopSetupAsync(id).ConfigureAwait(false),
+			SessionCommands.RunSetup => await RunSetupAsync(id, ct).ConfigureAwait(false),
 			SessionCommands.UnloadSession => await UnloadSessionAsync(
 				null,
 				id,
@@ -371,6 +373,7 @@ public sealed partial class HostCore {
 			NotifyKeybindingsMalformed(true);
 		}
 
+		SurfaceLongWorktreeCommands();
 		PushDrainStateToWeb();
 		return hello;
 	}

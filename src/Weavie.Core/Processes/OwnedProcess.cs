@@ -17,6 +17,8 @@ public sealed partial class OwnedProcess : IDisposable {
 	private readonly WindowsJob? _job;
 	private readonly Lock _gate = new();
 	private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private readonly TaskCompletionSource _released = new();
 
 	private OwnedProcess(Process process) : this(process, job: null) {
 	}
@@ -37,7 +39,8 @@ public sealed partial class OwnedProcess : IDisposable {
 
 	/// <summary>
 	/// Starts a child whose tree kill also reaches what the tree is starting at that moment: on Unix it leads a session
-	/// of its own, which outlives it.
+	/// of its own, which outlives it. Once <see cref="Ended"/>, it stays unreaped until <see cref="Release"/>, so a kill
+	/// still reaches what it left in that session.
 	/// </summary>
 	public static OwnedProcess StartLeader(ProcessStartInfo info) => Start(info, Lead.Outlives);
 
@@ -92,6 +95,10 @@ public sealed partial class OwnedProcess : IDisposable {
 	public StreamReader StandardOutput { get; }
 	/// <summary>The child's error stream.</summary>
 	public StreamReader StandardError { get; }
+	/// <summary>Completes when the child ends, which for a <see cref="StartLeader"/> child is before it is reaped.</summary>
+	public Task Ended => _ended.Task;
+	/// <summary>Lets a <see cref="StartLeader"/> child be reaped once it ends; nothing left in its session can be killed after that.</summary>
+	public void Release() => _released.TrySetResult();
 	/// <summary>Whether the child has been reaped.</summary>
 	public bool HasExited => _exit.Task.IsCompleted;
 	/// <summary>The reaped exit code; throws while the child is running.</summary>
@@ -149,10 +156,12 @@ public sealed partial class OwnedProcess : IDisposable {
 		} catch (Exception ex) {
 			_exit.TrySetException(ex);
 		}
+		_ended.TrySetResult();
 	}
 
 	/// <summary>Releases the child's local streams and process handle; the supervisor owns stopping it.</summary>
 	public void Dispose() {
+		Release();
 		try {
 			StandardInput.Dispose();
 		} catch (IOException ex) {

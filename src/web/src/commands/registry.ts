@@ -35,13 +35,16 @@ const SELECTED_SESSION_TARGETS = new Set<string>([
   CommandIds.unloadSession,
   CommandIds.deleteSession,
   CommandIds.reloadSession,
+  CommandIds.stopSetup,
+  CommandIds.runSetup,
 ]);
 // Loads track each host request inside recovery, releasing the spinner while the user decides.
-const TRACKED_LIFECYCLE = new Set(
-  [...SELECTED_SESSION_TARGETS, CommandIds.recreateSession].filter(
-    (id) => id !== CommandIds.loadSession,
-  ),
-);
+const TRACKED_LIFECYCLE = new Set<string>([
+  CommandIds.unloadSession,
+  CommandIds.deleteSession,
+  CommandIds.reloadSession,
+  CommandIds.recreateSession,
+]);
 
 export interface CommandContext {
   session: ClientSession | null;

@@ -177,6 +177,10 @@ public sealed class SettingsStore : IDisposable {
 	public string RequireString(string key, string workspaceRoot) =>
 		Resolve(key, workspaceRoot).Value is string s ? s : throw WrongKind(key, "string");
 
+	/// <summary>Resolves a repo integer setting, trusting its registered default.</summary>
+	public long RequireInt(string key, string workspaceRoot) =>
+		Resolve(key, workspaceRoot).Value is long l ? l : throw WrongKind(key, "int");
+
 	private static InvalidOperationException WrongKind(string key, string kind) =>
 		new($"setting '{key}' did not resolve to a {kind}; check the default it was registered with.");
 

@@ -164,6 +164,17 @@ public sealed class SessionCommandsTests {
 	}
 
 	[Fact]
+	public async Task StopSetup_And_RunSetup_InvokeHost() {
+		var (dispatcher, host) = NewWired();
+
+		await dispatcher.InvokeAsync(SessionCommands.StopSetup, "{\"id\":\"abcd\"}", CancellationToken.None);
+		await dispatcher.InvokeAsync(SessionCommands.RunSetup, "{\"id\":\"efgh\"}", CancellationToken.None);
+
+		Assert.Equal("abcd", host.LastStoppedSetup);
+		Assert.Equal("efgh", host.LastRunSetup);
+	}
+
+	[Fact]
 	public async Task PreparedCommand_DefersEndpointDestructionUntilAfterItsReply() {
 		var (dispatcher, host) = NewWired();
 
@@ -278,6 +289,10 @@ public sealed class SessionCommandsTests {
 
 		public (string? Id, string? Name)? LastRename { get; private set; }
 
+		public string? LastStoppedSetup { get; private set; }
+
+		public string? LastRunSetup { get; private set; }
+
 		public string? LastUnloadedId { get; private set; }
 
 		public bool UnloadCalled { get; private set; }
@@ -331,6 +346,16 @@ public sealed class SessionCommandsTests {
 		public Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct = default) {
 			LastRename = (sessionId, name);
 			return Task.FromResult(CommandResult.Success("renamed"));
+		}
+
+		public Task<CommandResult> StopSetupAsync(string? sessionId) {
+			LastStoppedSetup = sessionId;
+			return Task.FromResult(CommandResult.Success("stopped"));
+		}
+
+		public Task<CommandResult> RunSetupAsync(string? sessionId, CancellationToken ct = default) {
+			LastRunSetup = sessionId;
+			return Task.FromResult(CommandResult.Success("running"));
 		}
 
 		public Task<CommandResult> UnloadSessionAsync(

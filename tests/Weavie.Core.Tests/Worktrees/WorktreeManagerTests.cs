@@ -454,12 +454,12 @@ public sealed class WorktreeManagerTests : IDisposable {
 
 		public List<string> TeardownPaths { get; } = [];
 
-		public Task<WorktreeCommandResult> RunSetupAsync(string worktreePath, CancellationToken ct) {
+		public Task<WorktreeCommandResult> RunSetupAsync(string worktreePath) {
 			SetupPaths.Add(worktreePath);
 			return Task.FromResult(new WorktreeCommandResult { Ran = true });
 		}
 
-		public Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath, CancellationToken ct) {
+		public Task<WorktreeCommandResult> RunTeardownAsync(string worktreePath) {
 			TeardownPaths.Add(worktreePath);
 			_onTeardown?.Invoke(worktreePath);
 			return Task.FromResult(new WorktreeCommandResult { Ran = true });

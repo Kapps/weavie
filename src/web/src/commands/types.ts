@@ -312,6 +312,8 @@ export const CommandIds = {
   recreateSessionPrompt: "weavie.session.recreatePrompt",
   renameSession: "weavie.session.rename",
   renameSessionPrompt: "weavie.session.renamePrompt",
+  stopSetup: "weavie.session.stopSetup",
+  runSetup: "weavie.session.runSetup",
   unloadSession: "weavie.session.unload",
   deleteSession: "weavie.session.delete",
   deleteSessionPrompt: "weavie.session.deletePrompt",

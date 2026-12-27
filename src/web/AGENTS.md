@@ -40,6 +40,9 @@ Rules for `src/web`, on top of the root [AGENTS.md](../../AGENTS.md).
   size. An element is level with what it sits beside, within 0.5px and measured, never by eye: an icon with its text
   by `iconsOffText` (`e2e/harness/alignment.ts`), icons in a row by their centres. A card's actions stay in one row
   and no two say nearly the same thing. A control among icons is an icon.
+- **Enlarge content by sizing it, never with a CSS scale.** WebKitGTK draws an element on its own layer at 1× and
+  stretches that, and an animation anywhere behind the element can give it a layer. `createPanZoom` hands out the
+  factor as `--zoom`.
 - **Every sentence makes sense to someone who has never read the code.** It names what they know and says what
   happens: "devbox has to update first", not "0.1.3.110 waits for your servers to update".
 - **Per-frame and per-keystroke code runs `corepack pnpm run e2e:perf` before pushing.** A change under `src/web/src/editor`,

@@ -3,9 +3,10 @@ import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import {
   documentFullscreen,
+  FITTED,
   landscapeMedia,
   renderedFit,
-  zoomMatrix,
+  zoomView,
 } from "../harness/media-fixtures";
 
 test.use({ workspaceSeed: landscapeMedia });
@@ -18,52 +19,46 @@ test("an image tab wheel-zooms, pans, resets, double-click zooms, and rotates to
   await openFile(page, "landscape.png");
   const pane = page.locator(".editor-media");
   await expect(pane.locator("img")).toHaveJSProperty("naturalWidth", 1600);
-  await expect(pane.locator(".editor-media-zoom")).toHaveCSS(
-    "transform",
-    "matrix(1, 0, 0, 1, 0, 0)",
-  );
+  await expect.poll(() => zoomView(pane)).toEqual(FITTED);
   const box = (await pane.boundingBox())!;
   const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 
-  // Zooming toward an off-center cursor scales up and shifts so that point stays put.
+  // Zooming toward an off-center cursor enlarges the image and shifts it so that point stays put.
   await page.mouse.move(center.x + 100, center.y);
   await page.mouse.wheel(0, -600);
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBeGreaterThan(1);
+  await expect.poll(async () => (await zoomView(pane)).scale).toBeGreaterThan(1);
   await expect(pane).toHaveClass(/\bzoomed\b/);
   await expect(pane.locator(".editor-media-hint")).toContainText("× — drag to pan, 0 resets");
-  const zoomed = await zoomMatrix(pane);
-  expect(zoomed.e).toBeLessThan(0);
+  const zoomed = await zoomView(pane);
+  expect(zoomed.x).toBeLessThan(0);
 
   await page.mouse.down();
   await page.mouse.move(center.x + 180, center.y + 40, { steps: 4 });
   await page.mouse.up();
-  const panned = await zoomMatrix(pane);
-  expect(panned.a).toBe(zoomed.a);
-  expect(panned.e - zoomed.e).toBeCloseTo(80, 0);
-  expect(panned.f - zoomed.f).toBeCloseTo(40, 0);
+  const panned = await zoomView(pane);
+  expect(panned.scale).toBe(zoomed.scale);
+  expect(panned.x - zoomed.x).toBeCloseTo(80, 0);
+  expect(panned.y - zoomed.y).toBeCloseTo(40, 0);
 
   await expect(pane).toBeFocused();
   await page.keyboard.press("0");
-  await expect(pane.locator(".editor-media-zoom")).toHaveCSS(
-    "transform",
-    "matrix(1, 0, 0, 1, 0, 0)",
-  );
+  await expect.poll(() => zoomView(pane)).toEqual(FITTED);
   await expect(pane.locator(".editor-media-hint")).toHaveCount(0);
   await page.keyboard.press("+");
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBeCloseTo(1.25);
+  await expect.poll(async () => (await zoomView(pane)).scale).toBeCloseTo(1.25);
   await page.keyboard.press("-");
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBeCloseTo(1);
+  await expect.poll(async () => (await zoomView(pane)).scale).toBeCloseTo(1);
 
   await page.mouse.dblclick(center.x, center.y);
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBe(2);
+  await expect.poll(async () => (await zoomView(pane)).scale).toBe(2);
   await page.mouse.dblclick(center.x, center.y);
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBe(1);
+  await expect.poll(async () => (await zoomView(pane)).scale).toBe(1);
 
   // A quarter turn swaps the axes: the landscape image renders portrait, filling one pane axis.
   const rotateButton = pane.getByRole("button", { name: "Rotate 90°" });
   await expect(rotateButton).toHaveAttribute("title", "Rotate 90°");
   await rotateButton.click();
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBeCloseTo(0, 5);
+  await expect.poll(async () => (await zoomView(pane)).turned).toBe(true);
   const fitted = { portrait: true, fillsAnAxis: true, fitsInside: true, natural: false };
   expect(await renderedFit(pane)).toEqual(fitted);
 
@@ -85,10 +80,7 @@ test("an image tab wheel-zooms, pans, resets, double-click zooms, and rotates to
 
   // The palette command turns it back to the fitted landscape view.
   await runCommand(page, "Rotate Media");
-  await expect(pane.locator(".editor-media-zoom")).toHaveCSS(
-    "transform",
-    "matrix(1, 0, 0, 1, 0, 0)",
-  );
+  await expect.poll(() => zoomView(pane)).toEqual(FITTED);
   expect((await renderedFit(pane)).portrait).toBe(false);
 });
 
@@ -98,7 +90,7 @@ test("rotating a small image keeps it at its natural size", async ({ page }) => 
   const pane = page.locator(".editor-media");
   await expect(pane.locator("img")).toHaveJSProperty("naturalWidth", 8);
   await pane.getByRole("button", { name: "Rotate 90°" }).click();
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBeCloseTo(0, 5);
+  await expect.poll(async () => (await zoomView(pane)).turned).toBe(true);
   expect(await renderedFit(pane)).toMatchObject({ natural: true, fitsInside: true });
 });
 
@@ -166,14 +158,14 @@ test("double-click zoom leaves a paused, ended or playing video as it was", asyn
       return element.currentTime;
     }, from);
     await doubleClick();
-    await expect.poll(async () => (await zoomMatrix(pane)).a).toBe(scale);
+    await expect.poll(async () => (await zoomView(pane)).scale).toBe(scale);
     expect(await state()).toEqual({ paused: true, time });
   }
 
   await video.click();
   await expect.poll(async () => (await state()).paused).toBe(false);
   await doubleClick();
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBe(2);
+  await expect.poll(async () => (await zoomView(pane)).scale).toBe(2);
   await expect.poll(async () => (await state()).paused).toBe(false);
 });
 
@@ -203,17 +195,18 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   await expect.poll(paused).toBe(true);
   await video.click();
   await expect.poll(paused).toBe(false);
-  await video.click();
+  // The bars above and below the picture are part of it.
+  await pane.click({ position: { x: 40, y: 40 } });
   await expect.poll(paused).toBe(true);
 
   await video.hover();
   await page.mouse.wheel(0, -300);
   await expect(pane).toHaveClass(/\bzoomed\b/);
-  const before = await zoomMatrix(pane);
+  const before = await zoomView(pane);
   await play.click();
   await pause.click();
   await expect.poll(paused).toBe(true);
-  expect(await zoomMatrix(pane)).toEqual(before);
+  expect(await zoomView(pane)).toEqual(before);
 
   // Dragging the zoomed video pans it; the click that ends the drag leaves playback alone.
   const picture = (await pane.boundingBox())!;
@@ -222,7 +215,7 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   await page.mouse.down();
   await page.mouse.move(middle.x + 60, middle.y + 20, { steps: 4 });
   await page.mouse.up();
-  expect((await zoomMatrix(pane)).e - before.e).toBeCloseTo(60, 0);
+  expect((await zoomView(pane)).x - before.x).toBeCloseTo(60, 0);
   expect(await paused()).toBe(true);
   await video.click();
   await expect.poll(paused).toBe(false);
@@ -232,7 +225,7 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   await page.keyboard.press("0");
 
   await pane.getByRole("button", { name: "Rotate 90°" }).click();
-  await expect.poll(async () => (await zoomMatrix(pane)).a).toBeCloseTo(0, 5);
+  await expect.poll(async () => (await zoomView(pane)).turned).toBe(true);
   const fit = { portrait: true, fitsInside: true, fillsAnAxis: true, natural: false };
   expect(await renderedFit(pane)).toEqual(fit);
   await expect(pane).not.toHaveClass(/\bfullscreen\b/);
@@ -251,7 +244,7 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   expect(await paused()).toBe(true);
   await expect.poll(() => documentFullscreen(page)).toBe(true);
   await expect.poll(() => renderedFit(pane)).toEqual(fit);
-  expect((await zoomMatrix(pane)).a).toBeCloseTo(0, 5);
+  expect((await zoomView(pane)).turned).toBe(true);
   await pane.getByRole("button", { name: "Exit fullscreen" }).click();
   await expect.poll(() => documentFullscreen(page)).toBe(false);
   await expect(pane).not.toHaveClass(/\bfullscreen\b/);

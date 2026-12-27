@@ -30,11 +30,11 @@
   justify-content: center;
   width: 94vw;
   height: 88vh;
-  /* A wheel-zoomed embed scales past the frame; clip it so the hint row below stays readable. */
+  /* A wheel-zoomed embed grows past the frame; clip it so the hint row below stays readable. */
   overflow: hidden;
 }
 
-/* The transformed layer: wheel zoom + drag pan apply here as translate/scale (EmbedLightbox.tsx). */
+/* A drag pan moves this box; its embed grows by --zoom (pan-zoom.ts). */
 .embed-lightbox-zoom {
   display: flex;
   align-items: center;
@@ -44,6 +44,7 @@
 }
 
 .embed-lightbox-zoom > * {
+  flex: none;
   pointer-events: auto;
 }
 
@@ -55,17 +56,17 @@
   cursor: grabbing;
 }
 
-/* A raster image keeps its aspect and natural resolution cap; a Mermaid clone (inline size caps stripped
-   by zoomClone) is vector, so it scales to fill. */
+/* A raster image keeps its aspect and a natural resolution cap, which zooms with it; a Mermaid clone (inline
+   size caps stripped by zoomClone) is vector, so it scales to fill. */
 .embed-lightbox-body img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  max-width: calc(100% * var(--zoom));
+  max-height: calc(100% * var(--zoom));
+  zoom: var(--zoom);
 }
 
 .embed-lightbox-body .mermaid-rendered {
-  width: 100%;
-  height: 100%;
+  width: calc(100% * var(--zoom));
+  height: calc(100% * var(--zoom));
 }
 
 .embed-lightbox-body .mermaid-rendered svg {

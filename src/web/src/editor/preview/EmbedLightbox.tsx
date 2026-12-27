@@ -141,9 +141,7 @@ export function EmbedLightbox(props: {
               classList={{ zoomed: zoom.scale() > 1, panning: zoom.panning() }}
               ref={frame}
             >
-              {/* String-valued style: the style-object form compiles to setStyleProperty, which this
-                solid-js runtime doesn't export (version skew with the JSX transform). */}
-              <div class="embed-lightbox-zoom" style={`transform: ${zoom.transform()}`}>
+              <div class="embed-lightbox-zoom" style={zoom.style()}>
                 {/* The index is always in range: opening sets a hit and stepping wraps. */}
                 {zoomClone(state().targets[state().index]!)}
               </div>
@@ -161,10 +159,11 @@ export function EmbedLightbox(props: {
 // A display clone of the embed, stripped of the in-preview dressing: the magnifier button (a Mermaid
 // wrapper carries it as a child) and Mermaid's inline size caps, so the vector can fill the lightbox.
 function zoomClone(target: HTMLElement): HTMLElement {
-  if (target instanceof HTMLImageElement) {
+  const shown = target.matches("picture") ? target.querySelector("img") : target;
+  if (shown instanceof HTMLImageElement) {
     const image = new Image();
-    image.alt = target.alt;
-    const src = retainImageUrl(target.currentSrc || target.src);
+    image.alt = shown.alt;
+    const src = retainImageUrl(shown.currentSrc || shown.src);
     onCleanup(() => releaseImageUrl(src));
     image.src = src;
     return image;

@@ -9,7 +9,7 @@ import {
   documentFullscreen,
   landscapeMedia,
   renderedFit,
-  zoomMatrix,
+  zoomView,
 } from "../harness/media-fixtures";
 import { PNG_B64 } from "../harness/pasted-image";
 import { offerTinyWorkflow } from "../harness/workflows";
@@ -1450,18 +1450,13 @@ test.describe("landscape media", () => {
     await send("touchStart", fingers(20));
     for (const spread of [40, 60, 80]) await send("touchMove", fingers(spread));
     await send("touchEnd", []);
-    await expect
-      .poll(async () => {
-        const { a, b } = await zoomMatrix(pane);
-        return Math.hypot(a, b);
-      })
-      .toBeCloseTo(4, 1);
-    const zoomed = await zoomMatrix(pane);
+    await expect.poll(async () => (await zoomView(pane)).scale).toBeCloseTo(4, 1);
+    const zoomed = await zoomView(pane);
     await send("touchStart", [{ x: cx, y: cy, id: 3 }]);
     for (const step of [10, 30, 60, 90])
       await send("touchMove", [{ x: cx + step, y: cy + step / 2, id: 3 }]);
     await send("touchEnd", []);
-    const panned = await zoomMatrix(pane);
+    const panned = await zoomView(pane);
     // Straight down is the media's to pan, never a pull for commands.
     await send("touchStart", [{ x: cx, y: cy, id: 4 }]);
     for (const step of [24, 90]) await send("touchMove", [{ x: cx, y: cy + step, id: 4 }]);
@@ -1482,9 +1477,9 @@ test.describe("landscape media", () => {
 
     // At 1× the pinch zooms toward the fingers (off-center), and a drag pans.
     const flat = await pinchThenPan(page, pane);
-    expect(flat.zoomed.e).toBeLessThan(-100);
-    expect(flat.panned.e - flat.zoomed.e).toBeCloseTo(90, 0);
-    expect(flat.panned.f - flat.zoomed.f).toBeCloseTo(45, 0);
+    expect(flat.zoomed.x).toBeLessThan(-100);
+    expect(flat.panned.x - flat.zoomed.x).toBeCloseTo(90, 0);
+    expect(flat.panned.y - flat.zoomed.y).toBeCloseTo(45, 0);
 
     // A quarter turn resets the zoom and covers the whole screen, bottom nav included.
     await pane.getByRole("button", { name: "Rotate 90°" }).click();
@@ -1515,8 +1510,8 @@ test.describe("landscape media", () => {
 
     // Turned, the pinch still zooms toward the fingers and a drag pans in screen space.
     const turned = await pinchThenPan(page, pane);
-    expect(turned.panned.e - turned.zoomed.e).toBeCloseTo(90, 0);
-    expect(turned.panned.f - turned.zoomed.f).toBeCloseTo(45, 0);
+    expect(turned.panned.x - turned.zoomed.x).toBeCloseTo(90, 0);
+    expect(turned.panned.y - turned.zoomed.y).toBeCloseTo(45, 0);
 
     await pane.getByRole("button", { name: "Rotate 90°" }).click();
     await expect(pane).not.toHaveClass(/\bfullscreen\b/);
@@ -1565,8 +1560,8 @@ test.describe("landscape media", () => {
       fillsAnAxis: true,
     });
     const turned = await pinchThenPan(page, pane);
-    expect(turned.panned.e - turned.zoomed.e).toBeCloseTo(90, 0);
-    expect(turned.panned.f - turned.zoomed.f).toBeCloseTo(45, 0);
+    expect(turned.panned.x - turned.zoomed.x).toBeCloseTo(90, 0);
+    expect(turned.panned.y - turned.zoomed.y).toBeCloseTo(45, 0);
   });
 });
 

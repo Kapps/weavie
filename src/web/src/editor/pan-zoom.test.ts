@@ -23,7 +23,7 @@ describe("createPanZoom", () => {
     zoom.handlers.onDblClick({ clientX: 150, clientY: 50 } as MouseEvent);
     // The frame center is (100, 50); doubling about x=150 shifts content left by 50px.
     expect(zoom.scale()).toBe(2);
-    expect(zoom.transform()).toBe("translate(-50px, 0px) scale(2)");
+    expect(zoom.style()).toBe("--zoom: 2; translate: -50px 0px");
   });
 
   it("pinches toward the fingers, then pans with the one left down", () => {
@@ -36,10 +36,10 @@ describe("createPanZoom", () => {
     zoom.handlers.onPointerMove(ev(2, 130, 50)); // spread 20 → 40 around the moving midpoint
     expect(zoom.scale()).toBe(2);
     zoom.handlers.onPointerUp(ev(2, 130, 50));
-    const before = zoom.transform();
+    const before = zoom.style();
     zoom.handlers.onPointerMove(ev(1, 100, 50));
     expect(zoom.panning()).toBe(true);
-    expect(zoom.transform()).not.toBe(before);
+    expect(zoom.style()).not.toBe(before);
     zoom.handlers.onPointerUp(ev(1, 100, 50));
     expect(zoom.panning()).toBe(false);
   });

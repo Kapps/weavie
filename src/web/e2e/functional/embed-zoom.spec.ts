@@ -67,29 +67,28 @@ test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape,
   await page.keyboard.press("Alt+z");
   await expect(count).toHaveText("2 / 2 (←/→)");
 
-  // Wheel zooms toward the cursor: the transform layer scales, the hint shows the factor. The cursor
-  // sits at the horizontal center, so the x-translation stays 0 until the drag below moves it.
-  const zoomLayer = lightbox.locator(".embed-lightbox-zoom");
-  await expect(zoomLayer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  // Wheel zooms toward the cursor: the diagram grows, the hint shows the factor. The cursor sits at the
+  // horizontal center, so the diagram stays centered until the drag below moves it.
+  const diagram = lightbox.locator(".mermaid-rendered > svg");
+  const fitted = (await diagram.boundingBox())!;
   const { width, height } = page.viewportSize()!;
   await page.mouse.move(width / 2, height / 2 - 6); // body sits centered above the hint row
   await page.mouse.wheel(0, -600);
   await expect(count).toContainText("× — drag to pan, 0 resets");
-  expect(await zoomLayer.evaluate((el) => getComputedStyle(el).transform)).not.toBe(
-    "matrix(1, 0, 0, 1, 0, 0)",
-  );
+  const zoomed = (await diagram.boundingBox())!;
+  expect(zoomed.width / fitted.width).toBeCloseTo(Math.exp(0.9), 2);
+  expect(zoomed.height / fitted.height).toBeCloseTo(Math.exp(0.9), 2);
+  expect(zoomed.x + zoomed.width / 2).toBeCloseTo(fitted.x + fitted.width / 2, 0);
 
-  // Dragging a zoomed embed pans it (the translate components move).
+  // Dragging a zoomed embed pans it.
   await page.mouse.down();
   await page.mouse.move(width / 2 + 80, height / 2 + 40);
   await page.mouse.up();
-  expect(
-    await zoomLayer.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e),
-  ).not.toBe(0);
+  expect((await diagram.boundingBox())!.x - zoomed.x).toBeCloseTo(80, 0);
 
   // `0` resets to the fitted view and the hint drops the zoom part.
   await page.keyboard.press("0");
-  await expect(zoomLayer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await expect.poll(() => diagram.boundingBox()).toEqual(fitted);
   await expect(count).toHaveText("2 / 2 (←/→)");
 
   // Backdrop click closes; a click on the embed itself must NOT dismiss.
@@ -97,6 +96,25 @@ test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape,
   await expect(lightbox).toBeVisible();
   await lightbox.click({ position: { x: 10, y: 10 } });
   await expect(lightbox).toHaveCount(0);
+});
+
+test("an image in a <picture> zooms from its natural size, whatever width its author gave it", async ({
+  page,
+  weavie,
+}) => {
+  await writeFile(
+    join(weavie.workspace, "picture.md"),
+    `<picture><img alt="pictured" width="10%" src="${ZOOM_IMAGE_SRC}"></picture>\n`,
+  );
+  await openFile(page, "picture.md");
+  await page.locator(".editor-preview-toggle").click();
+  const preview = page.locator(".editor-preview-body");
+  await preview.getByAltText("pictured").hover();
+  await preview.locator(".embed-zoom-btn").click();
+  const image = page.locator(".embed-lightbox img");
+  await expect.poll(() => image.boundingBox()).toMatchObject({ width: 200, height: 80 });
+  await page.keyboard.press("+");
+  await expect.poll(() => image.boundingBox()).toMatchObject({ width: 250, height: 100 });
 });
 
 test("a fullscreen preview outlives zooming an image whose author wrote Weavie's own pane mark", async ({

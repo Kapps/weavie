@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using Weavie.Core.Processes;
 
 namespace Weavie.Core.Worktrees;
 
 /// <summary>One run of a worktree's setup or teardown command, which its <see cref="WorktreeCommandRunner"/> owns until it ends.</summary>
-public sealed class WorktreeCommandRun : IProcessOutputSink {
+public sealed partial class WorktreeCommandRun : IProcessOutputSink {
 	private const int LineLimit = 200;
 
 	private readonly Lock _gate = new();
@@ -41,19 +42,25 @@ public sealed class WorktreeCommandRun : IProcessOutputSink {
 		}
 	}
 
-	/// <summary>The last line the command has printed, shortened to fit a message; empty when it has printed nothing.</summary>
+	/// <summary>The last line of readable text the command has printed, shortened to fit a message; empty when there is none.</summary>
 	public string LastLine {
 		get {
-			string line = Output.TrimEnd().Split('\n', '\r')[^1].Trim();
+			string line = ControlSequence().Replace(Output, "")
+				.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+				.LastOrDefault("");
 			return line.Length > LineLimit ? $"{line[..LineLimit]}…" : line;
 		}
 	}
+
+	// A terminal title or link (OSC), a colour or cursor move (CSI), or a shorter escape.
+	[GeneratedRegex(@"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)?|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])")]
+	private static partial Regex ControlSequence();
 
 	internal CancellationToken Stopping => _stop.Token;
 
 	internal Task<WorktreeCommandResult> Completion { get; set; } = null!;
 
-	/// <summary>Ends the command and everything it started, and waits for that; false when it had already ended by itself.</summary>
+	/// <summary>Kills the command and what it started, and waits for it to end; false when it had already ended by itself.</summary>
 	public async Task<bool> StopAsync() {
 		await _stop.CancelAsync().ConfigureAwait(false);
 		await ((Task)Completion).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

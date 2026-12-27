@@ -9,13 +9,16 @@ namespace Weavie.Hosting;
 
 // A worktree's setup and teardown commands run in the background and can hang, so their runner owns each one: it is
 // stopped with its session and with Weavie, holds an update, and is offered to the user to stop once it runs long.
-// Its notices share one key, so each is posted to the UI thread: the page then gets them in the order things happened.
+// Its notices share one key and are sent as things happen, never through the UI thread, which can outlast the host.
 public sealed partial class HostCore {
 	private readonly WorktreeCommandRunner _worktreeCommands;
 
+	// Held to send a run's "still running" or its end, so the first never follows the second.
+	private readonly Lock _worktreeNotices = new();
+
 	private void ObserveWorktreeCommands() {
 		_worktreeCommands.Starting += OnWorktreeCommandStarting;
-		_worktreeCommands.RunningLong += OnWorktreeCommandRunningLong;
+		_worktreeCommands.RunningLong += NotifyRunningLong;
 		_worktreeCommands.Finished += OnWorktreeCommandFinished;
 	}
 
@@ -37,15 +40,17 @@ public sealed partial class HostCore {
 			await setup.ConfigureAwait(false);
 		} catch (Exception ex) {
 			Console.WriteLine($"[weavie] worktree setup command failed to run: {ex}");
-			_ui.Post(() => Notify(
-				"warn", $"Worktree setup for '{WorktreeLabel(worktreePath)}' couldn't run: {ex.Message}"));
+			Notify("warn", $"Worktree setup for '{WorktreeLabel(worktreePath)}' couldn't run: {ex.Message}");
 		}
 	}
 
-	private async Task StopWorktreeCommandAsync(string worktreePath) {
+	/// <summary>Stops what runs in the worktree of a session that is closing, and takes down its notice, whose Retry needs the session.</summary>
+	private async Task EndWorktreeCommandAsync(string worktreePath) {
 		if (_worktreeCommands.Find(worktreePath) is { } run) {
 			await run.StopAsync().ConfigureAwait(false);
 		}
+
+		ClearNotify(WorktreeCommandKey(worktreePath));
 	}
 
 	/// <summary>Stops the setup or teardown command running in a session's worktree. It takes no lifecycle gate: a delete holds that while its teardown runs.</summary>
@@ -59,7 +64,7 @@ public sealed partial class HostCore {
 		}
 
 		if (run.Phase == WorktreeCommandPhase.Setup) {
-			_ui.Post(() => NotifySetupEnded(run.WorktreePath, $"Setup of worktree '{WorktreeLabel(run.WorktreePath)}' was stopped."));
+			NotifySetupEnded(run.WorktreePath, $"Setup of worktree '{WorktreeLabel(run.WorktreePath)}' was stopped.");
 		}
 
 		return CommandResult.Success();
@@ -88,31 +93,28 @@ public sealed partial class HostCore {
 		string message = run.Phase == WorktreeCommandPhase.Setup
 			? $"Setting up worktree '{label}'… ({run.Command})"
 			: $"Cleaning up worktree '{label}'… ({run.Command})";
-		_ui.Post(() => Notify("info", message, WorktreeCommandKey(run.WorktreePath)));
+		Notify("info", message, WorktreeCommandKey(run.WorktreePath));
 	}
 
-	private void OnWorktreeCommandRunningLong(WorktreeCommandRun run) => _ui.Post(() => NotifyRunningLong(run));
-
 	/// <summary>Tells a page that just connected about every command that is running long.</summary>
-	private void SurfaceLongWorktreeCommands() => _ui.Post(() => {
+	private void SurfaceLongWorktreeCommands() {
 		foreach (var run in _worktreeCommands.Running.Where(run => run.IsLong)) {
 			NotifyRunningLong(run);
 		}
-	});
+	}
 
 	private void NotifyRunningLong(WorktreeCommandRun run) {
-		// Its end was posted first when it is no longer listed.
-		if (!ReferenceEquals(_worktreeCommands.Find(run.WorktreePath), run)) {
-			return;
-		}
-
 		string what = run.Phase == WorktreeCommandPhase.Setup ? "Setup" : "Cleanup";
 		int minutes = (int)run.Elapsed.TotalMinutes;
 		string printed = run.LastLine is { Length: > 0 } line ? $"Last output: {line}" : "It has printed nothing.";
-		Notify(
-			"warn",
-			$"{what} of worktree '{WorktreeLabel(run.WorktreePath)}' is still running after {minutes} minute{(minutes == 1 ? "" : "s")} ({run.Command}). {printed}",
-			WorktreeCommandKey(run.WorktreePath), "Stop", SessionCommands.StopSetup, WorktreeSessionArgs(run.WorktreePath));
+		lock (_worktreeNotices) {
+			if (ReferenceEquals(_worktreeCommands.Find(run.WorktreePath), run)) {
+				Notify(
+					"warn",
+					$"{what} of worktree '{WorktreeLabel(run.WorktreePath)}' is still running after {minutes} minute{(minutes == 1 ? "" : "s")} ({run.Command}). {printed}",
+					WorktreeCommandKey(run.WorktreePath), "Stop", SessionCommands.StopSetup, WorktreeSessionArgs(run.WorktreePath));
+			}
+		}
 	}
 
 	private void OnWorktreeCommandFinished(WorktreeCommandRun run, WorktreeCommandResult result) {
@@ -124,7 +126,7 @@ public sealed partial class HostCore {
 		}
 
 		string key = WorktreeCommandKey(run.WorktreePath);
-		_ui.Post(() => {
+		lock (_worktreeNotices) {
 			if (result.Stopped) {
 				ClearNotify(key);
 			} else if (result.Succeeded) {
@@ -132,11 +134,11 @@ public sealed partial class HostCore {
 					? $"Worktree '{label}' is ready."
 					: $"Worktree '{label}' cleaned up.", key);
 			} else if (run.Phase == WorktreeCommandPhase.Setup) {
-				NotifySetupEnded(run.WorktreePath, $"Worktree setup command failed ({outcome}) — see console.");
+				NotifySetupEnded(run.WorktreePath, $"Setup of worktree '{label}' failed ({outcome}) — see console.");
 			} else {
-				Notify("warn", $"Worktree teardown command failed ({outcome}) — see console.", key);
+				Notify("warn", $"Cleanup of worktree '{label}' failed ({outcome}) — see console.", key);
 			}
-		});
+		}
 	}
 
 	private void NotifySetupEnded(string worktreePath, string message) => Notify(

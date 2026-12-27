@@ -78,6 +78,17 @@ public sealed class ShellWorktreeProvisionerTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task LastLine_IsTheLastReadableText() {
+		if (OperatingSystem.IsWindows()) return;
+		WorktreeCommandRun? run = null;
+		_runner.Finished += (finished, _) => run = finished;
+
+		await Provisioner(@"printf 'first\n\033[32mResolving\033[0m packages\r\n\033[2K\033[1G\n\033]0;title\007'", "").RunSetupAsync(_dir.Path);
+
+		Assert.Equal("Resolving packages", run!.LastLine);
+	}
+
+	[Fact]
 	public async Task Stop_BeforeTheCommandIsKnown_NeverStartsIt() {
 		bool started = false;
 		_runner.Starting += _ => started = true;

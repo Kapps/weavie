@@ -1085,7 +1085,7 @@ public sealed partial class HostCore {
 			// its teardown from off it. Past the dirty guard deletion is deliberately uncancellable: self-delete
 			// tears down the endpoint that accepted the command, and git must not be interrupted mid-removal.
 			var deleted = await DeletedRecordAsync(target, plan.Deletion).ConfigureAwait(false);
-			await StopWorktreeCommandAsync(target.WorktreePath).ConfigureAwait(false);
+			await EndWorktreeCommandAsync(target.WorktreePath).ConfigureAwait(false);
 			if (target.Loaded) {
 				await _ui.InvokeAsync(() => UnloadSlotAsync(target), admissionCancellation).ConfigureAwait(false);
 			}

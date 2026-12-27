@@ -44,13 +44,13 @@ public sealed partial class OwnedProcess {
 	}
 
 	// A natively spawned child: every macOS child, and a Linux group leader. Its exit is observed before it is reaped,
-	// so a group that ends with it is ended while its id still names that group. That group's output, and all output on
-	// Linux, is a pipe stream, whose pending read its disposal ends.
+	// so a group that ends with it is ended while its id still names that group. A leader's output is a pipe stream, whose
+	// pending read its disposal or a cancellation ends.
 	private OwnedProcess(int pid, int input, int output, int error, ProcessStartInfo info, Lead lead) {
 		Id = pid;
 		_group = lead == Lead.EndsWithIt;
 		if (lead != Lead.Outlives) Release();
-		bool stream = _group || OperatingSystem.IsLinux();
+		bool stream = lead != Lead.None;
 		StandardInput = new StreamWriter(OpenPipe(input, FileAccess.Write), info.StandardInputEncoding ?? new UTF8Encoding(false)) { AutoFlush = true };
 		StandardOutput = new StreamReader(stream ? OpenReadPipe(output) : OpenPipe(output, FileAccess.Read), info.StandardOutputEncoding ?? Encoding.UTF8);
 		StandardError = new StreamReader(stream ? OpenReadPipe(error) : OpenPipe(error, FileAccess.Read), info.StandardErrorEncoding ?? Encoding.UTF8);
@@ -63,6 +63,16 @@ public sealed partial class OwnedProcess {
 
 	private static AnonymousPipeClientStream OpenReadPipe(int fd) =>
 		new(PipeDirection.In, new SafePipeHandle(fd, ownsHandle: true));
+
+	/// <summary>Reads what a Unix <see cref="StartLeader"/> child's output already holds, without waiting for more; 0 when that is nothing.</summary>
+	internal static unsafe int ReadAvailable(Stream output, byte[] buffer) {
+		int fd = (int)((PipeStream)output).SafePipeHandle.DangerousGetHandle();
+		var pipe = new PollDescriptor { FileDescriptor = fd, Events = POLLIN };
+		nint result;
+		do { result = poll(&pipe, 1, 0); } while (result < 0 && Marshal.GetLastPInvokeError() == EINTR);
+		if (result > 0) result = read(fd, buffer, (nuint)buffer.Length);
+		return result < 0 ? throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read a child's output.") : (int)result;
+	}
 
 	private void WaitNative() {
 		int rc = OperatingSystem.IsMacOS() ? weavie_process_wait(Id) : WaitLinux(Id);

@@ -133,8 +133,12 @@ their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 kills the child's process tree and every group a listed process leads, which ends what the shell was starting at
 that moment. The run reads its output until every holder closes it, so a setup command can leave a service
 running. When the shell exits before the holders close, it stays unreaped until they do, so on Unix cancelling
-still kills what it left in its session. The run then ends without waiting for a holder the kill didn't reach: one
-that started a session of its own, or, on Windows, anything an exited shell left.
+still kills what it left in its session.
+
+A cancelled run ends once its shell has, and never waits for a holder the kill didn't reach: on Unix a process that
+started a session of its own and whose parent has exited, on Windows any process whose parent has exited. Those keep
+running. On Unix the run first reads what the pipes already hold. A Windows pipe read can't be called off, so
+there the run can miss output it hadn't read yet.
 
 `WorktreeCommandRunner` owns the runs of `worktree.setupCommand` and `worktree.teardownCommand`, one at a time per
 worktree. Deleting the session stops its setup, and closing the host stops every run. Each run holds an update. After

@@ -27,20 +27,12 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet {
 	private const uint InOnlyDir = 0x01000000;
 	private const int CloseOnExec = 0x00080000;
 	private const int NonBlocking = 0x00000800;
-	private const short PollIn = 0x0001;
 	private const short PollFailure = 0x0038;
 	private const int Interrupted = 4;
 	private const int NoSuchFileOrDirectory = 2;
 	private const int NotADirectory = 20;
 	private const int WouldBlock = 11;
 	private const int EventHeaderSize = 16;
-
-	[StructLayout(LayoutKind.Sequential)]
-	private struct PollDescriptor {
-		public int FileDescriptor;
-		public short Events;
-		public short ReturnedEvents;
-	}
 
 	[LibraryImport("libc", SetLastError = true)]
 	private static partial int inotify_init1(int flags);
@@ -53,9 +45,6 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet {
 
 	[LibraryImport("libc", SetLastError = true)]
 	private static partial int eventfd(uint initval, int flags);
-
-	[LibraryImport("libc", SetLastError = true)]
-	private static unsafe partial int poll(PollDescriptor* fds, nuint nfds, int timeout);
 
 	[LibraryImport("libc", SetLastError = true)]
 	private static partial nint read(int fd, byte[] buffer, nuint count);

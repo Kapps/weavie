@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Weavie.Core;
 using Weavie.Core.Commands;
@@ -68,6 +69,21 @@ public sealed class HostCoreWorktreeCommandTests {
 	}
 
 	[Fact]
+	public async Task AFailedSetup_NamesItsWorktree_AndItsNoticeGoesWithTheSession() {
+		await using var host = await StartAsync("worktree.setupCommand = 'exit 3'");
+		await host.CreateSessionAsync("feature");
+		var failed = await ToastAsync(host, "Setup of worktree 'feature' failed (exit 3)");
+		Assert.Equal("Retry", failed.GetProperty("action").GetProperty("label").GetString());
+		host.SelectWorkspaceSession();
+
+		Assert.True((await host.DeleteSessionAsync("feature", force: true, classify: false)).Ok);
+
+		Assert.Equal(
+			failed.GetProperty("key").GetString(),
+			host.Bridge.LastEvent("notifications", "clear")!.Value.GetProperty("key").GetString());
+	}
+
+	[Fact]
 	public async Task StoppingAHungTeardown_LetsTheDeleteFinish() {
 		await using var host = await StartAsync($"worktree.teardownCommand = '''{HangOnce}'''");
 		await host.CreateSessionAsync("feature");
@@ -106,13 +122,24 @@ public sealed class HostCoreWorktreeCommandTests {
 	}
 
 	[Fact]
+	public async Task ClosingTheHost_LeavesNoNoticeForABusyUiThread() {
+		var failures = new ConcurrentQueue<Exception>();
+		var ui = new SerialUiDispatcher(failures.Enqueue);
+		await using var host = await StartHungAsync(ui);
+		using var free = new ManualResetEventSlim();
+		ui.Post(free.Wait);
+
+		await host.Core.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+		free.Set();
+
+		await ui.InvokeAsync(() => Task.CompletedTask, CancellationToken.None);
+		Assert.Empty(failures);
+	}
+
+	[Fact]
 	public async Task TheRetryNotice_FollowsTheClearedOne_WhenTheUiThreadIsBusy() {
 		var ui = new SerialUiDispatcher(static _ => { });
-		await using var host = TestHost.CreateUnstarted(ui);
-		Configure(host.RepoRoot, HungSetup);
-		await host.Core.StartAsync();
-		await host.ConnectAsync();
-		await HangSetupAsync(host);
+		await using var host = await StartHungAsync(ui);
 		using var free = new ManualResetEventSlim();
 		ui.Post(free.Wait);
 
@@ -138,6 +165,15 @@ public sealed class HostCoreWorktreeCommandTests {
 
 	private static async Task<TestHost> StartHungAsync() {
 		var host = await StartAsync(HungSetup);
+		await HangSetupAsync(host);
+		return host;
+	}
+
+	private static async Task<TestHost> StartHungAsync(IUiDispatcher ui) {
+		var host = TestHost.CreateUnstarted(ui);
+		Configure(host.RepoRoot, HungSetup);
+		await host.Core.StartAsync();
+		await host.ConnectAsync();
 		await HangSetupAsync(host);
 		return host;
 	}

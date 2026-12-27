@@ -42,8 +42,9 @@ public static class ProcessCapture {
 	/// <summary>
 	/// Runs <paramref name="request"/> to completion, handing <paramref name="sink"/> each chunk of output as it
 	/// arrives, until every holder of its output closes it. If <paramref name="ct"/> fires first the child's process
-	/// tree is killed and, once the sink holds all the child printed, an <see cref="OperationCanceledException"/> is
-	/// thrown. A <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> run ends as that property describes.
+	/// tree is killed and, once the child has ended, an <see cref="OperationCanceledException"/> is thrown. The sink
+	/// then holds all the child printed; on Windows, what had been read by then. A
+	/// <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> run ends as that property describes.
 	/// </summary>
 	public static async Task<ProcessExit> RunAsync(ProcessCaptureRequest request, IProcessOutputSink sink, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
@@ -67,27 +68,29 @@ public static class ProcessCapture {
 
 		using (process) {
 			if (request.GroupEndsOnExit) return await RunGroupAsync(process, new Delivery(sink), ct).ConfigureAwait(false);
-			// None of the three pipes takes the caller's token: a pipe read is not interruptible, so killing the child
-			// is what closes them and ends the reads. Draining stdout and stderr together is the point of this type —
-			// reading one at a time, or only after the child exits, deadlocks as soon as the other's buffer fills.
+			// None of the three pipes takes the caller's token, so what the child printed before the kill is still read.
+			// Draining stdout and stderr together is the point of this type — reading one at a time, or only after the
+			// child exits, deadlocks as soon as the other's buffer fills.
 			var stdin = FeedAsync(process.StandardInput, request.StandardInput);
 			var delivery = new Delivery(sink);
+			using var killed = new CancellationTokenSource();
 			var output = Task.WhenAll(
-				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
-				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery));
+				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery, killed.Token),
+				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery, killed.Token));
 			try {
 				await process.Ended.WaitAsync(ct).ConfigureAwait(false);
 				await stdin.WaitAsync(ct).ConfigureAwait(false);
 				await output.WaitAsync(ct).ConfigureAwait(false);
 			} catch (OperationCanceledException) {
-				bool leftBehind = process.Ended.IsCompleted;
 				KillTree(process);
 				await process.Ended.ConfigureAwait(false);
-				if (leftBehind) {
-					// The child ended before the kill, so only what it left running can still hold the pipes.
+				// Only a process the kill didn't reach can still hold the pipes, and the run doesn't wait for it.
+				if (OperatingSystem.IsWindows()) {
+					// A pending read can't be called off there; disposing the process ends it.
 					delivery.End();
 				} else {
 					await stdin.ConfigureAwait(false);
+					await killed.CancelAsync().ConfigureAwait(false);
 					await output.ConfigureAwait(false);
 				}
 				throw;
@@ -127,7 +130,7 @@ public static class ProcessCapture {
 	// A failed read or sink kills the group, so the run fails without waiting for the shell to exit on its own.
 	private static async Task PumpGroupAsync(OwnedProcess process, Stream pipe, ProcessOutputStream stream, Delivery delivery) {
 		try {
-			await PumpAsync(pipe, stream, delivery).ConfigureAwait(false);
+			await PumpAsync(pipe, stream, delivery, CancellationToken.None).ConfigureAwait(false);
 		} catch {
 			process.KillGroup();
 			throw;
@@ -171,13 +174,17 @@ public static class ProcessCapture {
 		}
 	}
 
-	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
+	// Reads until every writer closes the pipe or, once the writers in reach are killed, until it holds nothing they wrote.
+	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, Delivery delivery, CancellationToken killed) {
+		// Larger than a pipe, so one read takes all that it holds.
 		byte[] buffer = new byte[81920];
 		int read;
 		try {
-			while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
+			while ((read = await pipe.ReadAsync(buffer, killed).ConfigureAwait(false)) > 0) {
 				delivery.Write(stream, buffer.AsSpan(0, read));
 			}
+		} catch (OperationCanceledException) when (killed.IsCancellationRequested) {
+			delivery.Write(stream, buffer.AsSpan(0, OwnedProcess.ReadAvailable(pipe, buffer)));
 		} catch (Exception) when (delivery.Ended) {
 			// The run is over and disposed a pipe that a process the kill didn't reach still held.
 		}

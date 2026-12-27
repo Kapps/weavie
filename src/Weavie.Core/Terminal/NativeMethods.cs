@@ -47,6 +47,16 @@ internal static partial class NativeMethods {
 	[StructLayout(LayoutKind.Sequential, Size = 128)]
 	internal struct LinuxSignalSet;
 
+	// poll(2): there is something to read.
+	internal const short POLLIN = 1;
+
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct PollDescriptor {
+		public int FileDescriptor;
+		public short Events;
+		public short ReturnedEvents;
+	}
+
 	[StructLayout(LayoutKind.Sequential)]
 	internal struct Winsize {
 		public ushort ws_row;
@@ -125,6 +135,9 @@ internal static partial class NativeMethods {
 
 	[LibraryImport("libc", SetLastError = true)]
 	internal static partial int close(int fd);
+
+	[LibraryImport("libc", SetLastError = true)]
+	internal static unsafe partial int poll(PollDescriptor* fds, nuint nfds, int timeout);
 
 	[LibraryImport("libc", SetLastError = true)]
 	internal static partial int fcntl(int fd, int cmd, int arg);

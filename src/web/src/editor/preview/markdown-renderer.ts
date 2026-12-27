@@ -82,7 +82,9 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
     sanitize:
       profile.html === "github"
         ? sanitizeGithubHtml
-        : (html: string) => DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }),
+        : // `data-kind` marks a pane, which a document must not pose as.
+          (html: string) =>
+            DOMPurify.sanitize(html, { FORBID_ATTR: ["data-kind"], RETURN_DOM_FRAGMENT: true }),
   };
 }
 

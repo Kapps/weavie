@@ -14,6 +14,8 @@ import { hydrateMermaid } from "./diagrams";
 export interface EmbedZoomState {
   /** Exact session whose rendered document owns `targets`. */
   session: ClientSession;
+  /** The pane the lightbox opened from; its focus identity stays current while the lightbox has the keys. */
+  pane: Element | null;
   targets: HTMLElement[];
   index: number;
 }
@@ -30,7 +32,14 @@ export { zoomedEmbed };
 
 /** Shows a rendered embed in its owning session's full-app lightbox. */
 export function openEmbedZoom(session: ClientSession, targets: HTMLElement[], index: number): void {
-  if (isSelected(session)) setZoomedEmbed({ session, targets, index });
+  if (isSelected(session))
+    setZoomedEmbed({ session, pane: paneOf(targets[index]!), targets, index });
+}
+
+// A source doc renders in a shadow root, which `closest` does not leave.
+function paneOf(target: HTMLElement): Element | null {
+  const root = target.getRootNode();
+  return (root instanceof ShadowRoot ? root.host : target).closest("[data-kind]");
 }
 
 /** Closes the lightbox. */

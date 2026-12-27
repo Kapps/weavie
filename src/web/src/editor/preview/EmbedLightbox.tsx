@@ -114,8 +114,8 @@ export function EmbedLightbox(props: {
             role="dialog"
             aria-modal="true"
             aria-label="Zoomed embed"
-            data-kind="editor"
-            data-surface="editor"
+            data-kind={state().pane?.getAttribute("data-kind") ?? undefined}
+            data-surface={state().pane?.getAttribute("data-surface") ?? undefined}
             tabindex="0"
             {...zoom.handlers}
             ref={(el) => {

@@ -7,12 +7,22 @@ const clock = (seconds: number): string => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-/** Plays or pauses `video`; a refused play surfaces as a toast (an interrupting pause is not a failure). */
-export function togglePlayback(video: HTMLVideoElement): void {
+/** Plays or pauses `video`; the returned function puts it back as it was, on the frame it was paused at. */
+export function togglePlayback(video: HTMLVideoElement): () => void {
   if (!video.paused) {
     video.pause();
-    return;
+    return () => play(video);
   }
+  const time = video.currentTime;
+  play(video);
+  return () => {
+    video.pause();
+    video.currentTime = time;
+  };
+}
+
+/** A refused play surfaces as a toast (an interrupting pause is not a failure). */
+function play(video: HTMLVideoElement): void {
   video.play().catch((error: unknown) => {
     if (!(error instanceof DOMException && error.name === "AbortError")) {
       notify("warn", `Unable to play the video: ${String(error)}`);

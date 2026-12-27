@@ -30,7 +30,8 @@ export interface EditorPanePresence {
  * same layer as the Preview/Web overlays. The browser streams bytes directly from the workspace HTTP server.
  * The view zooms/pans (wheel, pinch, drag, +/-/0), rotates a quarter turn by laying the media out in the
  * pane's swapped axes, and goes fullscreen with its rotation intact; on a phone, rotating fills the screen.
- * Videos play through the pane's own controls. Failed reads and deletions render loudly in the pane.
+ * Videos play through the pane's own controls or a click on the picture. Failed reads and deletions render loudly
+ * in the pane.
  */
 export default function MediaPane(props: {
   session: ClientSession;
@@ -129,6 +130,17 @@ export default function MediaPane(props: {
     setError(`Unable to load ${basename(props.path)}.`);
   };
 
+  // A click on the video toggles it. A double-click zooms, so its second click undoes what its first one did.
+  let undoClick: (() => void) | undefined;
+  const clickPicture = (event: MouseEvent): void => {
+    const undo = event.detail === 2 ? undoClick : undefined;
+    undoClick = undefined;
+    // A pan captures the pointer, so the click that ends it targets the pane and never the video.
+    if (status() !== "ready" || !(event.target instanceof HTMLVideoElement)) return;
+    if (undo === undefined) undoClick = togglePlayback(event.target);
+    else undo();
+  };
+
   // Escape leaves fullscreen from anywhere in the pane; Space and the shared +/-/0 zoom keys act only on the
   // pane itself, so a focused control keeps its own keys.
   const viewKey = (key: string, onPane: boolean): boolean => {
@@ -165,6 +177,7 @@ export default function MediaPane(props: {
       tabindex="0"
       ref={host}
       {...zoom.handlers}
+      onClick={clickPicture}
       onKeyDown={(event) => {
         if (
           !event.ctrlKey &&

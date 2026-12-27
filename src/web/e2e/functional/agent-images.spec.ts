@@ -98,6 +98,34 @@ test("clicking a reply image opens its displayed pixels and dragging attaches a 
   await expect(page.locator(".editor-tab", { hasText: "notes.txt" })).toHaveCount(0);
 });
 
+test("viewing an image from the fullscreen agent pane stays on the agent pane", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "agent-image-fullscreen");
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "shot.png"), PNG);
+  await openFile(page, "notes.txt");
+  await submitAcpDraft(surface, "![the shot](shot.png)");
+  await expect(surface.getByAltText("the shot")).toHaveJSProperty("naturalWidth", 2);
+  await surface.locator("[data-agent-composer] textarea").focus();
+  await runCommand(page, "Toggle Fullscreen Pane");
+  const agent = page.locator(".agent-surface");
+  const editor = page.locator(".editor-surface");
+  await expect(editor).toBeHidden();
+
+  const opener = agent.getByRole("button", { name: "the shot" });
+  const viewer = page.getByRole("dialog", { name: "Zoomed embed" });
+  await opener.click();
+  await expect(viewer).toBeFocused();
+  await expect(agent).toBeVisible();
+  await expect(agent).toHaveClass(/\bactive\b/);
+  await expect(editor).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(editor).toBeHidden();
+});
+
 test("View Agent Image follows the transcript viewport", async ({ page, weavie }) => {
   const surface = await createAcpSession(page, "agent-image-viewport");
   await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "shot.png"), PNG);

@@ -174,6 +174,8 @@ internal sealed partial class HostMessageRouter : IAsyncDisposable {
 		}
 	}
 
+	internal bool IsViewShown(SessionAddress address) => _views.TryGetPeer(address, out _);
+
 	internal bool IsViewBound(SessionAddress address, MessagePeer peer) =>
 		_views.IsBound(peer, address);
 
@@ -276,6 +278,9 @@ public sealed class SessionView {
 	}
 
 	internal bool IsBound(MessagePeer peer) => _router.IsViewBound(_address, peer);
+
+	/// <summary>Whether a page is displaying this session.</summary>
+	internal bool IsShown => _router.IsViewShown(_address);
 
 	internal bool Publish<T>(string feature, string name, JsonTypeInfo<T> type, T payload) =>
 		_router.PublishView(_address, feature, name, type, payload);

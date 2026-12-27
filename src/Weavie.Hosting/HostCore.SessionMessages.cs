@@ -95,10 +95,6 @@ public sealed partial class HostCore {
 		review.HandleConcurrent(
 			"text", MessageActivity.ActionFailed("Loading a review baseline"), WireJson.Default.ReviewTextRequest, WireJson.Default.ReviewTextResult,
 			(message, _) => Task.FromResult(new ReviewTextResult(session.Changes.ReviewText(message.Path, message.Revision))));
-		review.Handle("diffAgainst", MessageActivity.ActionFailed("Changing the diff base"), WireJson.Default.DiffAgainstMessage, WireJson.Default.ReviewOpened, (message, ct) =>
-			AnswerDiffAsync(session, () => ChooseDiffAgainstAsync(session, message.Reference, ct)));
-		review.Handle("diffAgainstBase", MessageActivity.ActionFailed("Reviewing the branch"), WireJson.Default.EmptyPayload, WireJson.Default.ReviewOpened, (_, ct) =>
-			AnswerDiffAsync(session, () => DiffAgainstBaseAsync(session, ct)));
 
 		session.Bus.Feature("revise").Handle("start", MessageActivity.ActionFailed("Starting a revision"), WireJson.Default.ReviseStartMessage, (message, _) => {
 			StartRevise(session, message);
@@ -247,9 +243,6 @@ public sealed partial class HostCore {
 	internal sealed record PreviewGrant(string Grant, string Base);
 
 	internal sealed record PreviewRelease(string Grant);
-
-	/// <summary>Diff against <c>Reference</c>, replacing whatever review is open.</summary>
-	internal sealed record DiffAgainstMessage(string Reference);
 
 	internal sealed record PullRequestQuery(string Query);
 

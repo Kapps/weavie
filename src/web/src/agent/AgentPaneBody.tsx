@@ -58,7 +58,6 @@ export function AgentPaneBody(props: {
         history={props.model.history()}
         inputProtocol={props.inputProtocol}
         interruptible={props.model.interruptible()}
-        latestPlan={props.model.latestPlan()}
         pendingApprovalId={props.model.keyboardApprovalId()}
         pendingKind={props.model.pendingRequestKind()}
         pendingLegacyImageCount={props.model.pendingLegacyImageCount()}

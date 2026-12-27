@@ -220,7 +220,7 @@ const permissionActions = [
 const agentCommand = (id: string, title: string, when: string, keys: string[]): CommandInfo => ({
   id,
   title,
-  runsIn: "web",
+  runsIn: /^weavie\.(diff\.|review\.open$|agent\.openPlan$)/.test(id) ? "core" : "web",
   owner: "backend",
   executionLane: id === "weavie.agent.submit" ? "weavie.agent.input" : id,
   scope: "session",
@@ -1531,10 +1531,10 @@ test.describe("ACP composer", () => {
     const diffAgainst = await host.waitForSession(
       agentSession.address,
       "request",
-      "review",
-      "diffAgainst",
+      "commands",
+      "invoke",
     );
-    expect(diffAgainst.payload).toMatchObject({ reference: "HEAD" });
+    expect(diffAgainst.payload).toMatchObject({ id: "weavie.diff.againstHead" });
 
     host.publishSession(agentSession.address, "review", "changes", {
       label: "",
@@ -1691,22 +1691,6 @@ test.describe("ACP composer", () => {
     await expect(page.locator(".editor-tab", { hasText: "Implementation plan" })).toBeVisible();
   });
 
-  test("Alt+P explains when no completed plan is available", async ({ page }) => {
-    await mountAgent(page);
-    publishCatalog();
-
-    publishControls(planControls);
-    await expect(page.getByRole("button", { name: "Mode Plan" })).toHaveAttribute(
-      "title",
-      /Shift\+Tab/,
-    );
-    await page.locator("[data-agent-composer] textarea").click();
-    await page.keyboard.press("Alt+p");
-    await expect(
-      page.locator(".toast", { hasText: "No completed plan is available yet." }),
-    ).toBeVisible();
-  });
-
   test("status line reviews the current branch's pull request in Weavie", async ({ page }) => {
     await mountAgent(page);
     const url = `${host.url}/pull/123`;
@@ -1714,8 +1698,8 @@ test.describe("ACP composer", () => {
       host.received.filter(
         (message) =>
           message.scope === "session" &&
-          message.feature === "review" &&
-          message.name === "diffAgainstBase",
+          message.name === "invoke" &&
+          (message.payload as { id?: string }).id === "weavie.diff.againstBranchBase",
       ).length;
     publishCatalog();
     host.publishSession(agentSession.address, "git", "status", {

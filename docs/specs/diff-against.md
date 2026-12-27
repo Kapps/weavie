@@ -1,7 +1,7 @@
 # Diff Against
 
 Status: implemented (comment authoring deferred — see [#218](https://github.com/Kapps/weavie/issues/218))
-Last updated: 2026-12-26
+Last updated: 2026-11-19
 
 Review the working tree against **any ref** — a branch, tag, commit, or expression like `HEAD~2` — through
 the **same accept/reject engine a turn uses** ([turn-review.md](turn-review.md)). No forge, no new session,
@@ -15,14 +15,13 @@ with is [review-state.md](review-state.md).
 
 | id | title | default key | behavior |
 |----|-------|-------------|----------|
-| `weavie.diff.against` | Diff Against… | `$mod+Shift+d` | Prompt for a ref (typeahead over local **and** remote-tracking branches — `main`, `origin/main`, incl. the checked-out branch; any commit-ish accepted). A `ref` arg — e.g. Claude via `runCommand` — skips the prompt. |
+| `weavie.diff.against` | Diff Against… | `$mod+Shift+d` | Prompt for a ref (typeahead over local **and** remote-tracking branches — `main`, `origin/main`, incl. the checked-out branch; any commit-ish accepted). An agent passes `ref`. |
 | `weavie.diff.againstParent` | Diff Against Parent | — | The fixed ref `HEAD^`: the last commit's changes plus anything uncommitted. |
 | `weavie.diff.againstHead` | Diff Against HEAD | — | The fixed ref `HEAD`: the uncommitted changes. |
 
-All three are `RunsIn = Web` (the prompt is a web modal, mirroring `weavie.pr.open`). The user's runs funnel into one
-host message, `diff-against { ref }`. An agent's runs open the diff on the host, so they work while its session is off
-screen; without a `ref`, `weavie.diff.against` needs a page showing the session to prompt in
-([commands.md](commands.md#dispatch-flows)).
+All are `RunsIn = Core`: the host lists the diff and opens the review tab in the session, whoever asked and whether or
+not a page shows it. The page asks for a missing `ref` before the command runs. If the user has changed tabs, or has the
+omnibar or a dialog open, by the time the diff is ready, the review tab waits beside theirs.
 
 ## Semantics
 
@@ -87,9 +86,7 @@ flowchart LR
   switch-in re-surfaces the active review from the **persisted tracker** (`SurfaceActiveReviewOnSwitch`) — no
   per-switch git diff, so the stale-diff race the old fire-and-forget `pr-changes` had is gone.
 
-## Failure surfaces
-
-A toast for the user's own diff, the command's error for an agent's:
+## Failure surfaces (the command's result: a toast for the user, the answer for an agent)
 
 - Unknown ref → `'x' isn't a branch, tag, or commit here.` (`ResolveCommitAsync` also rejects option-shaped
   input at the trust boundary — a web-supplied ref can never be read as a git flag.)
@@ -109,8 +106,6 @@ composer is deferred until it moves to an app-level overlay outside the view-zon
 - `DiffAgainstTests` (Weavie.Hosting.Tests): the flow end-to-end over a real temp repo — HEAD/parent diffs,
   deleted and empty-file snapshots, **a `revert-file` restoring the ref content on disk** (the accept/reject
   unification), unknown ref, empty-diff retraction, merge-base semantics.
-- `HostCoreModelCommandTests` (Weavie.Hosting.Tests) and `background-diff.spec.ts` (Playwright): an agent's diff opens
-  in its own session while another is on screen, or with no window connected.
 - `SessionChangeTrackerReviewSourceTests` (Weavie.Core.Tests): replacing, carry-over, joins, close.
 - `GitReviewListingTests` / `GitReviewLiveTests` (Weavie.Hosting.Tests): a review lists only files git says
   changed, and stays git's answer as the worktree changes under it.

@@ -16,7 +16,6 @@ import { dispatchCommand, registerCommand, runCommandWithFeedback } from "../com
 import { CommandIds } from "../commands/types";
 import { captureCommandUsage, commandUsage, slashUsageId } from "../commands/usage-store";
 import { MobileActionLabel } from "../mobile/MobileActionLabel";
-import { notify } from "../notify/notify";
 import { sendPastedImage, sendPastedImagesFromClipboard } from "../terminal/paste-image";
 import { AgentAttachmentStrip } from "./AgentAttachmentStrip";
 import { AgentSlashMenu } from "./AgentSlashMenu";
@@ -28,11 +27,6 @@ import {
   saveAgentSettings,
   setAgentControl,
 } from "./agent-controls-store";
-import {
-  type AgentPlanIdentity,
-  planIdentityArgsSupplied,
-  planIdentityFromArgs,
-} from "./agent-plan";
 import { agentQueuedSubmissions, queuedSubmissionLabel } from "./agent-queue-store";
 import { PERMISSIONS, ROLE_MENU, SAVE_ROLE } from "./agent-roles";
 import { registerComposerPasteTarget } from "./composer-clipboard";
@@ -72,7 +66,6 @@ export function AgentComposer(props: {
   history: readonly string[];
   inputProtocol: number;
   interruptible: boolean;
-  latestPlan: AgentPlanIdentity | null;
   pendingApprovalId: string | null;
   pendingKind: PendingRequestKind | null;
   pendingLegacyImageCount: number;
@@ -388,23 +381,6 @@ export function AgentComposer(props: {
 
   const offSubmit = registerCommand(CommandIds.agentSubmit, submit);
   const offInterrupt = registerCommand(CommandIds.agentInterrupt, interrupt);
-  const offOpenPlan = registerCommand(CommandIds.openAgentPlan, (args) => {
-    const session = props.session;
-    if (session === null) {
-      return false;
-    }
-    const supplied = planIdentityArgsSupplied(args);
-    const plan = supplied ? planIdentityFromArgs(args) : props.latestPlan;
-    if (plan === null) {
-      notify(
-        "info",
-        supplied ? "That plan is no longer available." : "No completed plan is available yet.",
-      );
-      return true;
-    }
-    void session.feature("agent").request("openPlan", plan);
-    return true;
-  });
   const offTogglePlan = registerCommand(CommandIds.togglePlanMode, () => {
     const session = props.session;
     if (session === null) {
@@ -489,7 +465,6 @@ export function AgentComposer(props: {
   );
   onCleanup(offSubmit);
   onCleanup(offInterrupt);
-  onCleanup(offOpenPlan);
   onCleanup(offTogglePlan);
   onCleanup(offSelectModel);
   onCleanup(offSelectApproval);

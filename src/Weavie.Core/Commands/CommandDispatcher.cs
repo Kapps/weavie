@@ -9,14 +9,11 @@ public delegate Task<CommandResult> ClientCommandInvoker(string id, string? args
 /// <summary>
 /// Routes a command invocation to its handler: a registered Core handler, or the host-supplied
 /// <see cref="WebInvoker"/> for a <see cref="CommandLocation.Web"/> command. Model calls enter through
-/// <see cref="PrepareModelInvocationAsync"/> so client-owned Core commands reach the presentation host and web
-/// commands with a <see cref="RegisterModelHandler">model handler</see> need no page; web <c>commands.invoke</c>
-/// requests use the direct path. <see cref="CommandRegistry"/> is the catalog.
+/// <see cref="PrepareModelInvocationAsync"/> so client-owned Core commands reach the presentation host;
+/// web <c>commands.invoke</c> requests use the direct path. <see cref="CommandRegistry"/> is the catalog.
 /// </summary>
 public sealed class CommandDispatcher {
 	private readonly Dictionary<string, Func<string?, CommandInvocationContext, CancellationToken, Task<CommandResult>>> _handlers =
-		new(StringComparer.Ordinal);
-	private readonly Dictionary<string, Func<string?, CancellationToken, Task<CommandResult>>> _modelHandlers =
 		new(StringComparer.Ordinal);
 	private readonly Dictionary<string, CommandExecutionLane> _executionLanes = new(StringComparer.Ordinal);
 
@@ -59,35 +56,21 @@ public sealed class CommandDispatcher {
 		string id,
 		Func<string?, CommandInvocationContext, CancellationToken, Task<CommandResult>> handler) {
 		ArgumentNullException.ThrowIfNull(handler);
-		return Register(_handlers, id, CommandLocation.Core, handler);
-	}
-
-	/// <summary>
-	/// Registers what a model's run of a <see cref="CommandLocation.Web"/> command does. It acts on the session itself,
-	/// so it needs no page showing that session; the user's own runs stay in their page.
-	/// </summary>
-	public IDisposable RegisterModelHandler(string id, Func<string?, CancellationToken, Task<CommandResult>> handler) {
-		ArgumentNullException.ThrowIfNull(handler);
-		return Register(_modelHandlers, id, CommandLocation.Web, handler);
-	}
-
-	private Registration Register<THandler>(
-		Dictionary<string, THandler> handlers, string id, CommandLocation location, THandler handler) {
 		var definition = Registry.Require(id);
-		if (definition.RunsIn != location) {
+		if (definition.RunsIn != CommandLocation.Core) {
 			throw new InvalidOperationException(
-				$"Command '{id}' runs in {definition.RunsIn}; only {location} commands take this handler.");
+				$"Command '{id}' runs in {definition.RunsIn}; only Core commands take a Core handler.");
 		}
 
 		lock (_gate) {
-			if (!handlers.TryAdd(id, handler)) {
+			if (!_handlers.TryAdd(id, handler)) {
 				throw new InvalidOperationException($"Command '{id}' already has a handler.");
 			}
 		}
 
 		return new Registration(() => {
 			lock (_gate) {
-				handlers.Remove(id);
+				_handlers.Remove(id);
 			}
 		});
 	}
@@ -143,7 +126,7 @@ public sealed class CommandDispatcher {
 
 	/// <summary>
 	/// Prepares a model-facing invocation. Client-owned commands go to the session's device through
-	/// <see cref="ClientInvoker"/>; backend-owned commands run their model handler, else follow the normal dispatcher path.
+	/// <see cref="ClientInvoker"/>; backend-owned commands follow the normal dispatcher path.
 	/// </summary>
 	public async Task<CommandExecution> PrepareModelInvocationAsync(
 		string id,
@@ -151,17 +134,7 @@ public sealed class CommandDispatcher {
 		CancellationToken ct) {
 		var definition = Registry.Require(id);
 		if (definition.Owner != CommandOwner.Client) {
-			Func<string?, CancellationToken, Task<CommandResult>>? handler;
-			lock (_gate) {
-				_modelHandlers.TryGetValue(id, out handler);
-			}
-
-			return handler is null
-				? await PrepareAsync(id, argsJson, ct).ConfigureAwait(false)
-				: await PrepareInExecutionLaneAsync(
-					definition.ExecutionLaneFor(argsJson),
-					async () => CommandExecution.Completed(await handler(argsJson, ct).ConfigureAwait(false)),
-					ct).ConfigureAwait(false);
+			return await PrepareAsync(id, argsJson, ct).ConfigureAwait(false);
 		}
 
 		return await PrepareInExecutionLaneAsync(

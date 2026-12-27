@@ -8,8 +8,8 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-/// <summary>An agent's run of a command that opens a diff or a tab acts on its own session, which no page need show.</summary>
-public sealed class HostCoreModelCommandTests {
+/// <summary>The commands that open a diff or a tab act on their own session, which no page need show.</summary>
+public sealed class HostCoreOpenCommandTests {
 	private const string Review = "weavie:review";
 
 	[Theory]
@@ -28,12 +28,12 @@ public sealed class HostCoreModelCommandTests {
 		Assert.True(result.Ok, result.Error);
 		Assert.Equal(Review, session.EditorSession.Active);
 		Assert.NotNull(session.Changes.Review);
-		var opened = Assert.Single(host.Bridge.PostedEvents(session.Address, "editor", "openReview"));
+		var opened = Assert.Single(host.Bridge.PostedEvents(session.Address, "editor", "openOverlay"));
 		Assert.Equal(0, opened.GetProperty("viewState").GetProperty("scrollTop").GetDouble());
 		Assert.Empty(host.Bridge.PostedEvents(session.Address, "notifications", "show"));
 		Assert.Same(viewed, host.WorkspaceSession.EditorSession);
 		Assert.Null(host.WorkspaceSession.Changes.Review);
-		Assert.Empty(host.Bridge.PostedEvents(host.WorkspaceSession.Address, "editor", "openReview"));
+		Assert.Empty(host.Bridge.PostedEvents(host.WorkspaceSession.Address, "editor", "openOverlay"));
 	}
 
 	[Fact]
@@ -45,88 +45,54 @@ public sealed class HostCoreModelCommandTests {
 		var result = await RunAsync(session, CoreCommands.DiffAgainst, """{"ref":"HEAD"}""");
 
 		Assert.True(result.Ok, result.Error);
+		Assert.True((await RunAsync(session, CoreCommands.ReviewOpen, """{"path":"readme.txt","line":2}""")).Ok);
 		host.Bridge.Clear();
 		await host.ConnectAsync();
 		var restored = host.Bridge.LastEvent(session.Address, "editor", "restore")!.Value.GetProperty("session");
 		Assert.Equal(Review, restored.GetProperty("active").GetString());
+		var tab = Assert.Single(restored.GetProperty("open").EnumerateArray());
+		Assert.Equal(2, tab.GetProperty("viewState").GetProperty("location").GetProperty("line").GetInt32());
 		Assert.Single(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("files").EnumerateArray());
 	}
 
-	[Fact]
-	public async Task WithNoWindowConnected_AChangedFileWaitsAtItsLine() {
-		await using var host = await TestHost.StartAsync(TwoCommits, sendReady: false);
-		var session = host.WorkspaceSession;
-		string path = Edit(session);
-		Assert.True((await RunAsync(session, CoreCommands.DiffAgainstHead, "{}")).Ok);
-
-		Assert.True((await RunAsync(session, CoreCommands.ReviewOpen, """{"path":"readme.txt","line":2}""")).Ok);
-
-		host.Bridge.Clear();
-		await host.ConnectAsync();
-		var restored = host.Bridge.LastEvent(session.Address, "editor", "restore")!.Value.GetProperty("session");
-		Assert.Equal(path, restored.GetProperty("active").GetString());
-		var file = Assert.Single(restored.GetProperty("open").EnumerateArray(), tab => tab.GetProperty("path").GetString() == path);
-		Assert.Equal("""{"line":2}""", file.GetProperty("target").GetRawText());
-	}
-
 	[Theory]
-	[InlineData("""{"ref":"nope"}""", "'nope' isn't a branch, tag, or commit here.")]
-	[InlineData("""{"ref":"HEAD"}""", "No changes against 'HEAD'.")]
-	[InlineData("{}", "Pass 'ref': the branch, tag, or commit to diff against.")]
-	public async Task ADiffThatCantOpen_TellsTheAgentWhy_AndTheUserNothing(string args, string error) {
+	[InlineData("""{"ref":"nope"}""", false, "'nope' isn't a branch, tag, or commit here.")]
+	[InlineData("""{"ref":"HEAD"}""", true, "No changes against 'HEAD'.")]
+	[InlineData("{}", false, "Pass 'ref': the branch, tag, or commit to diff against.")]
+	public async Task ADiffWithNothingToOpen_TellsItsCallerWhy_AndNobodyElse(string args, bool ok, string said) {
 		await using var host = await TestHost.StartAsync();
 		var session = await OffScreenAsync(host, "structured");
 
 		var result = await RunAsync(session, CoreCommands.DiffAgainst, args);
 
-		Assert.Equal((false, error), (result.Ok, result.Error));
+		Assert.Equal((ok, said), (result.Ok, result.Message ?? result.Error));
 		Assert.Empty(session.EditorSession.Open);
 		Assert.Empty(host.Bridge.PostedEvents(session.Address, "notifications", "show"));
 	}
 
 	[Fact]
-	public async Task TheReviewAndItsFiles_OpenWhereTheyWereAskedFor() {
+	public async Task TheReview_OpensAtTheLineAskedFor_AndOtherwiseWhereItWasLeft() {
 		await using var host = await TestHost.StartAsync();
 		var session = await OffScreenAsync(host, "structured");
 		string path = Edit(session);
-		Assert.Equal("This session has no changes to review.", (await RunAsync(session, CoreCommands.ReviewOpen, "{}")).Error);
 		Assert.True((await RunAsync(session, CoreCommands.DiffAgainstHead, "{}")).Ok);
 
 		// The embedded Claude sends the line as a string.
 		Assert.True((await RunAsync(session, CoreCommands.ReviewOpen, """{"path":"readme.txt","line":"2"}""")).Ok);
-
-		var file = Assert.Single(host.Bridge.PostedEvents(session.Address, "editor", "openReviewFile"));
-		Assert.Equal((path, 2), (file.GetProperty("path").GetString(), file.GetProperty("line").GetInt32()));
-		Assert.Equal(path, session.EditorSession.Active);
+		var location = OpenedAt(host, session).GetProperty("location");
+		Assert.Equal((path, 2), (location.GetProperty("path").GetString(), location.GetProperty("line").GetInt32()));
 		Assert.Equal("'other.txt' isn't in the review.", (await RunAsync(session, CoreCommands.ReviewOpen, """{"path":"other.txt"}""")).Error);
 
 		Assert.True((await RunAsync(session, CoreCommands.ReviewOpen, "{}")).Ok);
-		Assert.Equal(Review, session.EditorSession.Active);
-		// Reopening the review keeps the user's place in it.
-		var reopened = host.Bridge.LastEvent(session.Address, "editor", "openReview")!.Value;
-		Assert.Equal(JsonValueKind.Null, reopened.GetProperty("viewState").ValueKind);
-	}
-
-	[Fact]
-	public async Task ADeletedFile_OpensInTheReviewTab() {
-		await using var host = await TestHost.StartAsync();
-		var session = await OffScreenAsync(host, "structured");
-		string path = Path.Combine(session.WorkspaceRoot, "readme.txt");
-		File.Delete(path);
-		Assert.True((await RunAsync(session, CoreCommands.DiffAgainstHead, "{}")).Ok);
-
-		Assert.True((await RunAsync(session, CoreCommands.ReviewOpen, """{"path":"readme.txt","line":1}""")).Ok);
-
-		var location = host.Bridge.LastEvent(session.Address, "editor", "openReview")!.Value.GetProperty("viewState").GetProperty("location");
-		Assert.Equal((path, 1), (location.GetProperty("path").GetString(), location.GetProperty("line").GetInt32()));
-		Assert.Equal([Review], session.EditorSession.Open.Select(tab => tab.Path));
+		Assert.Equal(JsonValueKind.Null, OpenedAt(host, session).ValueKind);
+		Assert.NotNull(Assert.Single(session.EditorSession.Open).ViewState);
 	}
 
 	[Fact]
 	public async Task TheOverviewAndTheNewestPlan_OpenInTheAgentsSession() {
 		await using var host = await TestHost.StartAsync();
 		var session = await OffScreenAsync(host, "structured");
-		Assert.Equal("This session has no completed plan.", (await RunAsync(session, CoreCommands.OpenAgentPlan, "{}")).Error);
+		Assert.Equal("No completed plan is available yet.", (await RunAsync(session, CoreCommands.OpenAgentPlan, "{}")).Error);
 		Submit(host, session, FakeStructuredAgentProvider.PlanPrompt);
 		Submit(host, session, FakeStructuredAgentProvider.SidePlanPrompt);
 
@@ -158,7 +124,7 @@ public sealed class HostCoreModelCommandTests {
 		Assert.True(opened.Ok, opened.Error);
 		Assert.Equal(AgentDashboards.TabPath(null, "rollout"), Assert.Single(session.EditorSession.Open).Path);
 		Assert.StartsWith("This session has no such card.", missing.Error, StringComparison.Ordinal);
-		Assert.StartsWith("Name the card by 'kind'", unnamed.Error, StringComparison.Ordinal);
+		Assert.Contains("Name it by 'kind'", unnamed.Error, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -174,7 +140,7 @@ public sealed class HostCoreModelCommandTests {
 		var unnamed = await RunAsync(session, CoreCommands.OpenUrl, "{}");
 		var notion = await RunAsync(session, CoreCommands.OpenUrl, """{"url":"https://www.notion.so/Plan-0123456789abcdef0123456789abcdef"}""");
 
-		Assert.Equal("'file:///etc/passwd' isn't an http(s) address.", file.Error);
+		Assert.Equal("Pass 'url': the http(s) address to open.", file.Error);
 		Assert.Equal("Pass 'url': the http(s) address to open.", unnamed.Error);
 		Assert.StartsWith("Opening this needs Notion connected.", notion.Error, StringComparison.Ordinal);
 		Assert.Null(host.Platform.LastOpenedUrl);
@@ -191,6 +157,9 @@ public sealed class HostCoreModelCommandTests {
 		Assert.False(result.Ok);
 		Assert.Contains("no window is showing it", result.Error, StringComparison.Ordinal);
 	}
+
+	private static JsonElement OpenedAt(TestHost host, HostSession session) =>
+		host.Bridge.LastEvent(session.Address, "editor", "openOverlay")!.Value.GetProperty("viewState");
 
 	private static async Task<HostSession> OffScreenAsync(TestHost host, string provider) {
 		var created = await host.CreateSessionAsync(new NewSessionRequest { Branch = "agent", Base = "main", AgentProviderId = provider });

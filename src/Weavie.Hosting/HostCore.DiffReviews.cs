@@ -1,10 +1,9 @@
-using System.Text.Json.Serialization;
 using Weavie.Core.Changes;
+using Weavie.Core.Commands;
 using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Git;
 using Weavie.Core.Review;
-using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
 
@@ -17,12 +16,11 @@ public sealed partial class HostCore {
 	internal const int MaxReviewFiles = 999;
 
 	/// <summary>
-	/// Starts a "diff against &lt;ref&gt;" review on its owning session: resolves the ref, then lists the working tree
+	/// Opens a "diff against &lt;ref&gt;" review in its owning session: resolves the ref, then lists the working tree
 	/// against its merge-base with HEAD (so a branch shows only this side's changes), replacing whatever review was
-	/// open. Answers whether a new review opened, or why none did.
+	/// open. The page brings the review up only if the user hasn't moved on since asking.
 	/// </summary>
-	private async Task<DiffStart> DiffAgainstAsync(HostSession session, GitService git, string reference, CancellationToken ct) {
-		reference = reference.Trim();
+	private async Task<CommandResult> DiffAgainstAsync(HostSession session, GitService git, string reference, CancellationToken ct) {
 		string worktree = session.WorkspaceRoot;
 		ReviewContext? review = null;
 		string? unresolved = null;
@@ -44,32 +42,28 @@ public sealed partial class HostCore {
 				resuming = session.Changes.Review is { } open && open.SameSource(review);
 				return review;
 			}, ct).ConfigureAwait(false);
-			if (unresolved is not null) return DiffStart.Warn(unresolved);
-			if (listed.Outcome != Listed.Replaced) return new(ReviewOpened.No, listed.Refusal);
-			StartReviewBaseFetch(session, review!.Target);
-			return new(new(resuming ? ReviewOutcome.Resumed : ReviewOutcome.Opened, review.Label), null);
-		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
-			return DiffStart.Warn($"Couldn't diff against '{reference}': {ex.Message}");
-		}
-	}
+			if (unresolved is not null) return CommandResult.Failure(unresolved);
+			if (listed.Outcome != Listed.Replaced) {
+				return listed.Refusal ?? CommandResult.Failure("Another review was asked for before this one was ready.");
+			}
 
-	/// <summary>Answers the page that asked for a diff. It shows the review itself, unless the user has moved on since asking.</summary>
-	private static async Task<ReviewOpened> AnswerDiffAsync(HostSession session, Func<Task<DiffStart>> start) {
-		var (opened, refusal) = await start().ConfigureAwait(false);
-		if (refusal is not null) Notify(session, refusal);
-		return opened;
+			session.OpenReview(resuming ? null : ReviewPlacement.Top, EditorOpenIntent.Answer);
+			StartReviewBaseFetch(session, review!.Target);
+			return CommandResult.Success();
+		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
+			return CommandResult.Failure($"Couldn't diff against '{reference}': {ex.Message}");
+		}
 	}
 
 	/// <summary>
 	/// Diffs against a ref the user named; once that review is open, a branch becomes the branch's review base (see
-	/// <see cref="GitService.ChooseBranchBaseAsync"/>), so Review Branch keeps comparing with it. That runs after the
-	/// answer: the page reveals the review only if the user hasn't navigated, so a late answer would override them.
+	/// <see cref="GitService.ChooseBranchBaseAsync"/>), so Review Branch keeps comparing with it.
 	/// </summary>
-	private async Task<DiffStart> ChooseDiffAgainstAsync(HostSession session, string reference, CancellationToken ct) {
+	private async Task<CommandResult> ChooseDiffAgainstAsync(HostSession session, string reference, CancellationToken ct) {
 		var git = GitService.ForOperation();
 		var result = await DiffAgainstAsync(session, git, reference, ct).ConfigureAwait(false);
-		if (result.Opened.Outcome != ReviewOutcome.None && session.Changes.Review?.Label == result.Opened.Label) {
-			_ = session.Background.Run(stopping => ChooseBranchBaseAsync(session, git, reference.Trim(), stopping));
+		if (result.Ok && session.Changes.Review?.Target == reference) {
+			_ = session.Background.Run(stopping => ChooseBranchBaseAsync(session, git, reference, stopping));
 		}
 
 		return result;
@@ -88,10 +82,10 @@ public sealed partial class HostCore {
 	}
 
 	/// <summary>Reviews the whole branch: a diff against <see cref="BranchBaseRefAsync"/> from their merge-base.</summary>
-	private async Task<DiffStart> DiffAgainstBaseAsync(HostSession session, CancellationToken ct) {
+	private async Task<CommandResult> DiffAgainstBaseAsync(HostSession session, CancellationToken ct) {
 		var git = GitService.ForOperation();
 		if (await BranchBaseRefAsync(session, git, ct).ConfigureAwait(false) is not { } reference) {
-			return DiffStart.Warn("This repository has no default branch (origin/HEAD, main, or master) to review against.");
+			return CommandResult.Failure("This repository has no default branch (origin/HEAD, main, or master) to review against.");
 		}
 
 		return await DiffAgainstAsync(session, git, reference, ct).ConfigureAwait(false);
@@ -185,7 +179,7 @@ public sealed partial class HostCore {
 				if (moved) return new(Listed.HeadMoved, null);
 				if (oversized) {
 					await InvokeForSessionAsync(() => CloseOversizedReviewOnUi(session, review)).ConfigureAwait(false);
-					return new(Listed.NotReplaced, ToastMessage.Plain("warn", OversizedReviewNotice(review, changes.Count)));
+					return new(Listed.NotReplaced, CommandResult.Failure(OversizedReviewNotice(review, changes.Count)));
 				}
 
 				if (seeds.Count == 0) {
@@ -193,7 +187,7 @@ public sealed partial class HostCore {
 						.ConfigureAwait(false);
 					if (empty == EmptyReviewListing.FilesChanged) continue;
 					return new(Listed.NotReplaced, empty is EmptyReviewListing.Closed or EmptyReviewListing.Empty
-						? ToastMessage.Plain("info", $"No changes against '{review.Target}'.")
+						? CommandResult.Success($"No changes against '{review.Target}'.")
 						: null);
 				}
 
@@ -279,27 +273,4 @@ internal enum Listed {
 }
 
 /// <summary>What a listing did, and why it showed nothing when there is something to say.</summary>
-internal sealed record ReviewListed(Listed Outcome, ToastMessage? Refusal);
-
-/// <summary>What asking for a diff opened, or why it opened nothing.</summary>
-internal sealed record DiffStart(ReviewOpened Opened, ToastMessage? Refusal) {
-	public static DiffStart Warn(string message) => new(ReviewOpened.No, ToastMessage.Plain("warn", message));
-}
-
-/// <summary>What a request did with its review <c>Label</c>.</summary>
-internal sealed record ReviewOpened(ReviewOutcome Outcome, string Label) {
-	public static ReviewOpened No { get; } = new(ReviewOutcome.None, string.Empty);
-}
-
-/// <summary>Whether a review request armed a new review, resumed the one already open, or showed nothing.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<ReviewOutcome>))]
-internal enum ReviewOutcome {
-	[JsonStringEnumMemberName("none")]
-	None,
-
-	[JsonStringEnumMemberName("opened")]
-	Opened,
-
-	[JsonStringEnumMemberName("resumed")]
-	Resumed,
-}
+internal sealed record ReviewListed(Listed Outcome, CommandResult? Refusal);

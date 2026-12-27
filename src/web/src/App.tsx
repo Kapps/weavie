@@ -154,6 +154,8 @@ import {
   onTerminalActivated,
   registerCapturedCommand,
   registerCommand,
+  registerHostCommandStep,
+  runCommandInSessionWithFeedback,
   runCommandWithFeedback,
 } from "./commands/registry";
 import { selectedText, trackDocumentSelection } from "./commands/selection";
@@ -194,7 +196,7 @@ import {
   openTabsFor,
 } from "./editor/session-store";
 import { activeSourceEditor } from "./editor/source/source-edit";
-import { onSourceEditError, openSourceTarget } from "./editor/source/source-store";
+import { onSourceEditError } from "./editor/source/source-store";
 import TabContent from "./editor/TabContent";
 import { TabStrip } from "./editor/TabStrip";
 import { tabCommandBindings } from "./editor/tab-command-bindings";
@@ -946,6 +948,7 @@ export default function App(): JSX.Element {
   createEffect(() => {
     const tab = activeTabBinding();
     setContext("unifiedReviewActive", tab !== undefined && tabKind(tab.entry) === "review");
+    setContext("reviewShowing", reviewView() !== undefined);
   });
 
   const resultAddress = (result: { data?: unknown }): { slot: string; incarnation: string } => {
@@ -1016,30 +1019,6 @@ export default function App(): JSX.Element {
       })
       .catch((error: unknown) =>
         addToast("warn", error instanceof Error ? error.message : String(error), toastKey),
-      );
-  };
-
-  const diffAgainst = (session: ClientSession, reference: string): void =>
-    openDiff(session, "diffAgainst", { reference });
-  // A session holds one review; starting one replaces it with git's answer.
-  const openDiff = (
-    session: ClientSession,
-    kind: "diffAgainst" | "diffAgainstBase",
-    payload: object,
-  ): void => {
-    const activeAtRequest = activePathFor(session);
-    type Answer = { outcome: "none" | "opened" | "resumed"; label: string };
-    void session
-      .feature("review")
-      .request<Answer, object>(kind, payload)
-      .then(({ outcome }) => {
-        if (outcome === "none" || editor.userMovedOn(session, activeAtRequest)) return;
-        // A new review opens on the session overview.
-        if (outcome === "opened") editor.showReviewOverview(session);
-        else editor.openReview(session, undefined, undefined);
-      })
-      .catch((error: unknown) =>
-        addToast("warn", error instanceof Error ? error.message : String(error)),
       );
   };
 
@@ -1700,20 +1679,11 @@ export default function App(): JSX.Element {
           return true;
         }),
       ),
-      registerCommand(CommandIds.openAgentCard, (args, context) => {
-        const named = namedCard(args);
-        const owned = named === null ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
-        const card = named ?? owned?.card;
-        if (card === undefined) return false;
-        const session = liveCard(owned?.session ?? context.session, card);
-        const background = (args as { background?: unknown } | undefined)?.background === true;
-        editor.openAgentTab(
-          session,
-          card.kind,
-          cardTabPath(card),
-          background ? "background" : "navigation",
-        );
-        return true;
+      registerHostCommandStep(CommandIds.openAgentCard, async (_session, args, route) => {
+        const card = namedCard(args) ?? ownedTarget<OwnedCard>(cardFocusContext)?.card;
+        return card === undefined
+          ? { ok: false, error: "Select a card in the agent pane first." }
+          : route({ ...(args as object | undefined), ...card });
       }),
       registerCapturedCommand(
         CommandIds.commentAgentFinding,
@@ -1972,17 +1942,20 @@ export default function App(): JSX.Element {
           },
         );
       }),
-      // Open URL: a `url` arg (the terminal's "Open in Weavie" menu / Claude) opens it in a web tab directly;
-      // no arg (the palette / $mod+O) prompts. "Open in Browser" opens the same URL in the OS browser instead.
-      registerCommand(CommandIds.openUrl, (args, { session }) => {
-        if (session === null) throw new Error("Select a session to open a URL.");
-        const url = (args as { url?: unknown } | undefined)?.url;
-        if (typeof url === "string" && url.length > 0) {
-          openSourceTarget(session, url);
-        } else {
-          urlPrompt.open(session);
-        }
-      }),
+      // Diff Against… and Open URL… run without their argument, as the palette and keys run them, ask for it first.
+      ...(
+        [
+          [CommandIds.diffAgainst, "ref", diffAgainstPrompt],
+          [CommandIds.openUrl, "url", urlPrompt],
+        ] as const
+      ).map(([id, arg, prompt]) =>
+        registerHostCommandStep(id, async (session, args, route) => {
+          if (session === null || (args as Record<string, unknown> | undefined)?.[arg])
+            return route(args);
+          prompt.open(session);
+          return { ok: true };
+        }),
+      ),
       registerCommand(CommandIds.openUrlExternal, (args) => {
         const url = (args as { url?: unknown } | undefined)?.url;
         if (typeof url === "string" && url.length > 0) {
@@ -2003,30 +1976,6 @@ export default function App(): JSX.Element {
           return false;
         }
         openUrlExternal(pullRequest.url);
-      }),
-      // Diff Against… (Ctrl+Shift+D / palette): review the working tree against a ref. A 'ref' arg (Claude /
-      // a keybinding) skips the prompt; the helpers are the same flow with their ref fixed.
-      registerCommand(CommandIds.diffAgainst, (args, { session }) => {
-        if (session === null) return false;
-        const ref = (args as { ref?: unknown } | undefined)?.ref;
-        if (typeof ref === "string" && ref.trim().length > 0) {
-          diffAgainst(session, ref.trim());
-        } else {
-          diffAgainstPrompt.open(session);
-        }
-        return true;
-      }),
-      registerCommand(CommandIds.diffAgainstBranchBase, (_args, { session }) => {
-        if (session !== null) openDiff(session, "diffAgainstBase", {});
-        return true;
-      }),
-      registerCommand(CommandIds.diffAgainstParent, (_args, { session }) => {
-        if (session !== null) diffAgainst(session, "HEAD^");
-        return true;
-      }),
-      registerCommand(CommandIds.diffAgainstHead, (_args, { session }) => {
-        if (session !== null) diffAgainst(session, "HEAD");
-        return true;
       }),
       // Next / Previous Session (Ctrl+Tab / Ctrl+Shift+Tab, behind the editor-focused tab bindings): cycle the
       // rail, wrapping. stepSession returns false only when there's no chip to move to (empty rail, or a lone
@@ -2356,7 +2305,7 @@ export default function App(): JSX.Element {
             session={session}
             onPick={(ref) => {
               diffAgainstPrompt.close();
-              diffAgainst(session, ref);
+              void runCommandInSessionWithFeedback(session, CommandIds.diffAgainst, { ref });
             }}
             onCancel={diffAgainstPrompt.close}
           />
@@ -2443,8 +2392,7 @@ export default function App(): JSX.Element {
           <UrlPrompt
             onSubmit={(url) => {
               urlPrompt.close();
-              // The host resolves it: a source (Notion) renders natively; anything else comes back as a web tab.
-              openSourceTarget(session, url);
+              void runCommandInSessionWithFeedback(session, CommandIds.openUrl, { url });
             }}
             onCancel={urlPrompt.close}
           />

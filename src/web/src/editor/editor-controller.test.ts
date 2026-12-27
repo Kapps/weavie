@@ -398,7 +398,7 @@ it("keeps a deleted ref entry until the authoritative review change list removes
 it("opens unified review explicitly as a tab while files and proposals use normal file tabs", () => {
   const session = fakeSession("held-review");
   env.selected = session;
-  const controller = createEditorController(dependencies(() => Promise.resolve(true)));
+  createEditorController(dependencies(() => Promise.resolve(true)));
   for (const install of env.installers) {
     install(session);
   }
@@ -414,7 +414,8 @@ it("opens unified review explicitly as a tab while files and proposals use norma
   };
   review.emit("changes", { label: "turn", files: [file], diffs: [] });
   expect(openTabsFor(session)).toHaveLength(0);
-  expect(controller.openReview(session, undefined, undefined)).toBe(true);
+  const overlay = { path: "weavie:review", kind: "review", viewState: null };
+  editor.emit("openOverlay", { ...overlay, intent: "navigation" });
   expect(activePathFor(session)).toBe("weavie:review");
 
   // Agent opens activate their own tab and retain Review in the strip.
@@ -438,6 +439,29 @@ it("opens unified review explicitly as a tab while files and proposals use norma
   // Explicit navigation follows the same selection path.
   editor.emit("openFile", { path: "/work/other.ts", line: null, intent: "navigation" });
   expect(activePathFor(session)).toBe("/work/other.ts");
+});
+
+it("opens a late review off screen only over the tab it was asked for on", () => {
+  const session = fakeSession("late-review");
+  env.selected = session;
+  createEditorController(dependencies(() => Promise.resolve(true)));
+  for (const install of env.installers) install(session);
+  const editor = session.feature("editor") as unknown as FakeFeature;
+  const ready = { path: "weavie:review", kind: "review", viewState: null, intent: "answer" };
+  const open = (path: string) =>
+    editor.emit("openFile", { path, line: null, intent: "navigation" });
+
+  open("/work/asked.ts");
+  editor.emit("reviewAsked", {});
+  open("/work/later.ts");
+  env.selected = null;
+  editor.emit("openOverlay", ready);
+  expect(activePathFor(session)).toBe("/work/later.ts");
+  expect(openTabsFor(session).some((tab) => tab.kind === "review")).toBe(true);
+
+  editor.emit("reviewAsked", {});
+  editor.emit("openOverlay", ready);
+  expect(activePathFor(session)).toBe("weavie:review");
 });
 
 it("never applies review texts resolved for a diff a newer push replaced", async () => {

@@ -31,7 +31,6 @@ import { visitKey } from "./AgentWorkflowExtents";
 import { stageTurn } from "./AgentWorkflowRail";
 import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWorkflowRailState";
 import type { CollapsibleCard } from "./agent-cards";
-import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
 import { createConceptWalkthroughs } from "./concept-walkthroughs";
 import { createFindingNavigation } from "./finding-navigation";
@@ -53,7 +52,6 @@ export interface AgentPaneModel
   readonly keyboardRequestKey: Accessor<string | null>;
   /** Counts published changes to the latest row, the output a reader away from the bottom hasn't seen. */
   readonly latestOutput: Accessor<number>;
-  readonly latestPlan: Accessor<AgentPlanIdentity | null>;
   /** Whether the transcript is receiving live output rather than only history. */
   readonly live: Accessor<boolean>;
   /** The latest reply's id when a live message delivered it rather than the loaded history. */
@@ -141,7 +139,6 @@ export function createAgentPaneModel(
   const [live, setLive] = createSignal(false);
   const [liveReplyId, setLiveReplyId] = createSignal<string | null>(null);
   let latestReplyId: string | null = null;
-  const [latestPlan, setLatestPlan] = createSignal<AgentPlanIdentity | null>(null);
   const [pendingLegacyImageCount, setPendingLegacyImageCount] = createSignal(0);
   const [request, setRequest] = createSignal<PendingRequest | null>(null);
   const [interruptible, setInterruptible] = createSignal(false);
@@ -269,7 +266,6 @@ export function createAgentPaneModel(
     if (scope.key === "") {
       primaryTurn = rows.findLast((message) => message.type === "turn-started")?.turnId ?? null;
       setHistory(submittedPrompts(rows));
-      setLatestPlan(latestCompletedPlan(rows));
       setPendingLegacyImageCount(countPendingLegacyImages(rows));
     }
   };
@@ -537,7 +533,6 @@ export function createAgentPaneModel(
     historyComplete,
     interruptible,
     latestOutput,
-    latestPlan,
     live,
     liveReplyId,
     pendingLegacyImageCount,

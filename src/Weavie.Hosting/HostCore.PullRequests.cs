@@ -153,7 +153,7 @@ public sealed partial class HostCore {
 					+ (fetched.Error ?? "its head shares no history with it");
 				return null;
 			}, ct).ConfigureAwait(false);
-			if (listed.Refusal is { } refusal) Notify(session, refusal);
+			if (listed.Refusal is { } refusal) NotifyResult(session, () => refusal);
 			return failure;
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
 			return $"Opened PR #{number}, but couldn't compute its diff: {ex.Message}";

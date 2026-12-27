@@ -433,8 +433,11 @@ public static partial class CoreCommands {
 	/// <summary>Opens the blame popover for the editor cursor's line; palette-only, no default keybinding.</summary>
 	public const string ShowBlame = "weavie.git.showBlame";
 
-	/// <summary>Opens the unified review or switches between unified and file review; bound to <c>$mod+Shift+u</c>.</summary>
+	/// <summary>Opens the unified review; bound to <c>$mod+Shift+u</c>.</summary>
 	public const string ReviewOpen = "weavie.review.open";
+
+	/// <summary>Switches a showing review between unified and file review; bound to <c>$mod+Shift+u</c> too.</summary>
+	public const string ReviewSwitchView = "weavie.review.switchView";
 
 	/// <summary>Opens the session overview at the top of the review tab, for any session.</summary>
 	public const string ReviewOverview = "weavie.review.overview";
@@ -972,14 +975,15 @@ public static partial class CoreCommands {
 			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+q" }],
 		});
 
-		string openUrlArgs = "{\"url\":{\"type\":\"string\",\"description\":\"An http(s) URL to open.\"}}";
+		string openUrlArgs = "{\"url\":{\"type\":\"string\",\"description\":\"An http(s) URL to open; required\"}}";
 		registry.Register(new CommandDefinition {
 			Id = OpenUrl,
 			Title = "Open URL…",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "File",
 			Description = "Open an http(s) URL in a web (iframe) tab — e.g. a local dev server to preview your app. "
-				+ "A `url` arg opens it directly; without one it prompts.",
+				+ "From the palette it asks for the URL.",
 			Aliases = ["open url", "open web page", "web tab", "preview url", "open browser tab", "open in weavie"],
 			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+o" }],
 			ArgsSchemaJson = openUrlArgs,
@@ -1389,14 +1393,15 @@ public static partial class CoreCommands {
 		registry.Register(new CommandDefinition {
 			Id = OpenAgentCard,
 			Title = "Open Card in Tab",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Agent",
-			Description = "Open the dashboard, side conversation, subagent, or chart last pressed or focused in the agent pane as an editor tab that follows it live.",
+			Description = "Open a dashboard, side conversation, subagent, chart or walkthrough of the agent pane as an editor tab that follows it live. From the keyboard it opens the one last pressed or focused.",
 			Aliases = ["open dashboard", "open btw", "open aside", "open subagent", "open chart in tab"],
 			When = "agentCardFocused",
 			ArgsSchemaJson = "{\"kind\":{\"type\":\"string\",\"enum\":[\"subagent\",\"aside\",\"dashboard\",\"block\",\"walkthrough\"]},"
 				+ "\"conversationId\":{\"type\":[\"string\",\"null\"],\"description\":\"The card's conversation; null for the main one\"},"
-				+ "\"dashboardId\":{\"type\":\"string\"},\"blockId\":{\"type\":\"string\",\"description\":\"A block's or walkthrough's id\"},"
+				+ "\"dashboardId\":{\"type\":\"string\"},\"blockId\":{\"type\":\"string\"},"
 				+ "\"background\":{\"type\":\"boolean\",\"description\":\"Open without taking focus\"}}",
 		});
 
@@ -1780,7 +1785,8 @@ public static partial class CoreCommands {
 		registry.Register(new CommandDefinition {
 			Id = OpenAgentPlan,
 			Title = "Open Agent Plan",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Agent",
 			Description = "Open the newest completed plan for the active agent in the editor.",
 			Aliases = ["open plan", "show plan", "agent plan"],
@@ -2201,25 +2207,26 @@ public static partial class CoreCommands {
 		});
 
 		// Diff Against: arm the read-only review navigator (the PR-review surface) with the working tree diffed
-		// against any ref, from its merge-base with HEAD. Web-handled: the bare command opens a ref prompt (or
-		// skips it when invoked with a 'ref' arg, e.g. by Claude); the helpers post their fixed ref directly.
+		// against any ref, from its merge-base with HEAD. Run without a 'ref', the page asks for one first.
 		registry.Register(new CommandDefinition {
 			Id = DiffAgainst,
 			Title = "Diff Against…",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Diff",
 			Description = "Review the working tree's diff against a branch, tag, or commit in the inline-diff "
 				+ "navigator. Diffs from the ref's merge-base with HEAD, so against a branch it shows only this "
-				+ "side's changes. Pass 'ref' to skip the prompt.",
+				+ "side's changes. From the palette it asks for the ref.",
 			Aliases = ["diff against", "diff against branch", "compare against", "diff vs", "review diff against", "compare with branch"],
 			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+Shift+d" }],
-			ArgsSchemaJson = "{\"ref\":{\"type\":\"string\",\"description\":\"Branch, tag, or commit to diff against; omit to prompt\"}}",
+			ArgsSchemaJson = "{\"ref\":{\"type\":\"string\",\"description\":\"Branch, tag, or commit to diff against; required\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
 			Id = DiffAgainstBranchBase,
 			Title = "Review Branch",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Diff",
 			Description = "Review everything this branch changes: the working tree against the repository's default "
 				+ "branch from their merge-base, opening on the session overview with the branch's commits.",
@@ -2230,7 +2237,8 @@ public static partial class CoreCommands {
 		registry.Register(new CommandDefinition {
 			Id = DiffAgainstParent,
 			Title = "Diff Against Parent",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Diff",
 			Description = "Review the working tree's diff against HEAD's parent commit — the last commit's changes "
 				+ "plus anything uncommitted.",
@@ -2240,7 +2248,8 @@ public static partial class CoreCommands {
 		registry.Register(new CommandDefinition {
 			Id = DiffAgainstHead,
 			Title = "Diff Against HEAD",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Diff",
 			Description = "Review the working tree's uncommitted changes (its diff against HEAD) in the inline-diff navigator.",
 			Aliases = ["diff against head", "uncommitted changes", "review uncommitted changes", "working tree diff", "diff working tree"],
@@ -2282,22 +2291,35 @@ public static partial class CoreCommands {
 			Id = ReviewOpen,
 			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+Shift+u", When = "!terminalFocused" }],
 			Title = "Review Changes",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Review",
+			Description = "Open the unified overview of every pending review file and its diff, where it was left. "
+				+ "Pass path and line to open it at that change.",
+			Aliases = ["review changes", "review turn", "turn review", "review", "changed files", "unified review"],
+			When = "reviewAvailable",
+			ArgsSchemaJson = "{\"path\":{\"type\":\"string\",\"description\":\"Review file to open at\"},\"line\":{\"type\":\"integer\",\"description\":\"1-based line to reveal with path\"}}",
+		});
+
+		// Registered after ReviewOpen, so it has their shared key while a review is showing.
+		registry.Register(new CommandDefinition {
+			Id = ReviewSwitchView,
+			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+Shift+u", When = "reviewShowing && !terminalFocused" }],
+			Title = "Switch Review View",
 			RunsIn = CommandLocation.Web,
 			Category = "Review",
-			Description = "Open the unified overview of every pending review file and its diff. While a review is "
-				+ "showing, switch between the unified and file-focused review, keeping the current file and change; "
-				+ "an agent's run always opens the overview. "
-				+ "Pass path and line to open that exact change in the file-focused review instead.",
-			Aliases = ["review changes", "review turn", "turn review", "review", "changed files", "switch review view",
-				"file review", "unified review", "open line in file"],
-			When = "reviewAvailable",
-			ArgsSchemaJson = "{\"path\":{\"type\":\"string\",\"description\":\"Review file to open; omit to open the unified overview or, while reviewing, switch between unified and file review\"},\"line\":{\"type\":\"integer\",\"description\":\"1-based line to reveal with path\"}}",
+			Description = "While a review is showing, switch between the unified and file-focused review, keeping the "
+				+ "current file and change. Pass path and line to switch to that line in the file-focused review.",
+			Aliases = ["switch review view", "file review", "open line in file"],
+			When = "reviewShowing",
+			ArgsSchemaJson = "{\"path\":{\"type\":\"string\",\"description\":\"Review file to show\"},\"line\":{\"type\":\"integer\",\"description\":\"1-based line to reveal with path\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
 			Id = ReviewOverview,
 			Title = "Show Session Overview",
-			RunsIn = CommandLocation.Web,
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Review",
 			Description = "Open the session overview at the top of the review tab: the branch or pull request, its "
 				+ "description, checks, reviewers, and conversation, the commits under review, and the changed files.",

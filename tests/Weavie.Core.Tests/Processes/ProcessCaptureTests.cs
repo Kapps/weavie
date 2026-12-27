@@ -21,8 +21,7 @@ public sealed class ProcessCaptureTests : IDisposable {
 
 	[Fact]
 	public async Task DrainsBothStreamsPastThePipeBuffer() {
-		await File.WriteAllTextAsync(Path.Combine(_directory, "flood.txt"), new string('w', FloodBytes));
-		string emit = Pick(posix: "cat flood.txt", windows: "type flood.txt");
+		string emit = await FloodAsync();
 
 		// The deadlock this type exists to prevent: a chatty child fills a pipe nobody is reading and blocks on the
 		// write forever, so only a bounded wait ever ends the call. Reading one stream at a time deadlocks too.
@@ -91,9 +90,11 @@ public sealed class ProcessCaptureTests : IDisposable {
 	[Fact]
 	public async Task CancellationKillsTheTreeAndKeepsWhatTheChildPrinted() {
 		using var cancellation = new CancellationTokenSource();
+		// The child gets past the flood only once the line before it was read: a canceled Windows run drops what wasn't.
 		var run = Run(
 			cancellation.Token,
 			"echo started",
+			await FloodAsync(),
 			Pick(posix: "touch ready", windows: "type nul > ready"),
 			Pick(posix: "sleep 300", windows: "ping -n 300 127.0.0.1 > nul"));
 		await WaitForFileAsync(Path.Combine(_directory, "ready"));
@@ -324,6 +325,12 @@ public sealed class ProcessCaptureTests : IDisposable {
 			Assert.True(DateTime.UtcNow < deadline, $"The child never created {path}.");
 			await Task.Delay(20);
 		}
+	}
+
+	// The command that prints more than a pipe holds.
+	private async Task<string> FloodAsync() {
+		await File.WriteAllTextAsync(Path.Combine(_directory, "flood.txt"), new string('w', FloodBytes));
+		return Pick(posix: "cat flood.txt", windows: "type flood.txt");
 	}
 
 	private Task<ProcessCaptureResult> Run(CancellationToken ct, params string[] commands) => ProcessCapture.RunAsync(Shell(commands), ct);

@@ -236,9 +236,9 @@ jobs:
           clang -Wall -Wextra -Werror -mmacosx-version-min="$mac_min" -O2 tests/native/macos-pty.c src/Weavie.Mac/native/weavie_pty.c src/Weavie.Mac/native/weavie_spawn.c -o temp/macos-pty/tests
           "$PWD/temp/macos-pty/tests" "$PWD/temp/macos-pty/weavie-pty-launcher"
 
-      - name: Test native macOS PTY lifecycle
+      - name: Test native macOS PTY and process lifecycle
         if: matrix.platform.name == 'macos'
-        run: dotnet test tests/Weavie.Core.Tests/Weavie.Core.Tests.csproj -c Debug --filter "FullyQualifiedName~PosixPtyTerminalTests|FullyQualifiedName~OwnedProcessTests"
+        run: dotnet test tests/Weavie.Core.Tests/Weavie.Core.Tests.csproj -c Debug --filter "FullyQualifiedName~PosixPtyTerminalTests|FullyQualifiedName~OwnedProcessTests|FullyQualifiedName~ProcessCaptureTests"
 
       - name: Test macOS application menu
         if: matrix.platform.name == 'macos'

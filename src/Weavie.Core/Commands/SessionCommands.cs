@@ -439,7 +439,7 @@ public static class SessionCommands {
 			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Session",
 			Description = "Stop the worktree setup command running for the invoking session, or the session named by "
-				+ "'id', with everything it started. The worktree is left as far as setup got; "
+				+ "'id', with what it started; a program that detached itself keeps running. The worktree is left as far as setup got; "
 				+ "weavie.session.runSetup runs it again. Also stops a teardown command, and the delete it belongs to "
 				+ "then goes on.",
 			Aliases = ["stop setup", "cancel setup", "kill setup", "setup stuck", "stop worktree cleanup"],

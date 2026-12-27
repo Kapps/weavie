@@ -116,7 +116,7 @@ public sealed record AgentPaneMessage {
 	/// <summary>The editable plan file a plan review asks the user to approve.</summary>
 	public string? PlanPath { get; init; }
 
-	/// <summary>Who sent a submitted prompt, when the user did not type it.</summary>
+	/// <summary>Who sent a submitted prompt, when the user did not type it; on a <c>workflow-question</c> row, whose question it is.</summary>
 	public AgentTurnOrigin? Origin { get; init; }
 
 	/// <summary>The workflow run a <c>workflow-run</c> row shows.</summary>

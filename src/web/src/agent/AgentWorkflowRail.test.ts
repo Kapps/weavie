@@ -114,6 +114,23 @@ describe("foldableStages", () => {
     ]).toEqual(["r/1", "r/2"]);
   });
 
+  it("folds a group's last stage once the group asks after it, and the decision once a stage starts", () => {
+    const asking = [
+      stage(visit(1, { kind: "group", stage: "reviewed", state: "asking" })),
+      stage(visit(2, { parent: 1, stage: "review" })),
+      row("review work", { visit: "r/2" }),
+      row("question", { visit: "r/1" }),
+    ];
+    expect([...foldableStages(asking)]).toEqual(["r/2"]);
+
+    // Answered, it stays open for the rest of the turn that relayed the answer.
+    const group = visit(1, { kind: "group", stage: "reviewed", reason: "you answered approve" });
+    const answered = [stage(group), ...asking.slice(1)];
+    expect([...foldableStages(answered)]).toEqual(["r/2"]);
+    const next = stage(visit(3, { stage: "ship", state: "running" }));
+    expect([...foldableStages([...answered, next])]).toEqual(["r/1", "r/2", "r/1#1"]);
+  });
+
   it("never folds a skipped stage, which has nothing to open", () => {
     const skipped = stage(visit(1, { state: "skipped" }));
     expect([...foldableStages([skipped, stage(visit(2, { state: "running" }))])]).toEqual([]);
@@ -231,12 +248,12 @@ describe("composeRail", () => {
     ]);
     expect(opened.entries[2]!.railFrame).toEqual({ head: "visit:r/1#1", tone: "past" });
 
-    // Still waiting on it: the decision is the working step, and nothing folds it.
+    // Still waiting on it: the decision is an open step like any other, and nothing folds it.
     const asking = [stage({ ...group, state: "asking" }), row("question", { visit: "r/1" })];
     expect([...foldableStages(asking)]).toEqual([]);
     const waiting = composeRail(snapshot(asking), view([]));
     expect(shown(waiting)).toEqual(["reviewed:live:0", "reviewed:live:1", "question"]);
-    expect(waiting.entries[2]!.railFrame).toEqual({ head: "visit:r/1#1", tone: "asking" });
+    expect(waiting.entries[2]!.railFrame).toEqual({ head: "visit:r/1#1", tone: "past" });
     expect(waiting.entries[1]!.railAnswer).toBe("");
 
     // The group's one recorded answer is its latest decision's, so an earlier step shows none.

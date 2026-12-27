@@ -42,7 +42,7 @@ import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 export type { AgentSectionLabel } from "./AgentPaneTranscriptTypes";
 
 export interface AgentPaneModel
-  extends Omit<AgentWorkflowRailState, "transcript" | "raw" | "openStagePath"> {
+  extends Omit<AgentWorkflowRailState, "transcript" | "raw" | "openHolder"> {
   readonly cardChanges: Accessor<readonly { id: string; delta: number }[]>;
   readonly generation: Accessor<number>;
   readonly history: Accessor<readonly string[]>;
@@ -184,7 +184,7 @@ export function createAgentPaneModel(
   let source = new AgentPaneConversationRows([]);
   const rail = createWorkflowRailState(main, foldStages, stageViews, () => source);
   const readers = createFindingReaders(session, historyComplete);
-  const findingNavigation = createFindingNavigation(session, main.transcript, rail.openStagePath);
+  const findingNavigation = createFindingNavigation(session, main.transcript, rail.openHolder);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
     for (const view of views.values()) view.dispose();

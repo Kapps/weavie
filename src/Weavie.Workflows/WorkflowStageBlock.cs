@@ -53,6 +53,7 @@ internal static class WorkflowStageBlock {
 			text.Append($"If the question is about a document or file, call {environment.Words.OpenFile} with preview, rendered, and focus true on the main one only, and link any others in your reply. ");
 		}
 		return text.Append(asked.Reason.Length == 0 ? "" : "Open with one line saying why the user is being asked: the workflow couldn't decide, and why. ")
+			.Append("The user may be reading this question on its own: earlier stages' replies and findings can be folded out of view. ")
 			.Append("Put the question to the user with what they need to answer it and what each answer leads to, and end your turn.")
 			.ToString();
 	}

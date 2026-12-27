@@ -236,6 +236,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		var scriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot));
 		_workflowRelease = CreateWorkflowRelease();
 		Workflow = CreateWorkflowRunner(fileSystem, settings, services.Workflow, agentProvider.Info, workspaceRoot);
+		_workflowRail = new WorkflowRailPublisher(this);
 		void ObserveRun() { if (Workflow.Current is { } run) ModelUsage.Observe(run); }
 		ObserveRun();
 		Workflow.Changed += ObserveRun;
@@ -260,7 +261,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Connectors = services.Connectors,
 				ReviewHints = ReviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspaceRoot, Changes.HasPendingAgentLines),
-				Workflows = new SessionWorkflowRegistry(WorkflowCatalog, Workflow, services.Workflow.Roles),
+				Workflows = new SessionWorkflowRegistry(WorkflowCatalog, Workflow, services.Workflow.Roles, _workflowRail.PublishAsync),
 				Scripts = scriptPort,
 			});
 

@@ -1761,6 +1761,87 @@ describe("toAgentTranscript", () => {
       ]);
     });
 
+    describe("a question asked in the reply that completes a stage", () => {
+      const question = (visitId: number) =>
+        ({
+          type: "workflow-question",
+          providerId: "acp",
+          itemId: `question:r-1/${visitId}`,
+          origin: { kind: "workflow", run: "r-1", visit: visitId, purpose: "question" },
+        }) as AgentPaneUpdate;
+      const rows = (messages: AgentPaneUpdate[]) =>
+        projectAgentTranscript(messages, new Map(), false)
+          .entries.filter((entry) => entry.kind !== "run")
+          .map((entry) => [entry.text ?? entry.label, entry.visit, entry.asked]);
+      const answer = { type: "user-message", providerId: "acp", turnId: "2", itemId: "u2" };
+
+      it("is the asked group's from there on, with the user's reply", () => {
+        expect(
+          rows([
+            run(),
+            visit(1, "proposals", false, "asking"),
+            visit(2, "propose", false, "done"),
+            kickoff("1", 2),
+            reply("1", "proposed it"),
+            question(1),
+            reply("1", "Approve it?"),
+            done("1"),
+            { ...answer, text: "why?" },
+            reply("2", "because"),
+          ]),
+        ).toEqual([
+          ["proposals", undefined, undefined],
+          ["propose", undefined, undefined],
+          ["proposed it", "r-1/2", undefined],
+          ["Approve it?", "r-1/1", true],
+          ["why?", "r-1/1", undefined],
+          ["because", "r-1/1", undefined],
+        ]);
+      });
+
+      it("reaches a later stage at once when it is that stage's if", () => {
+        expect(
+          rows([
+            run(),
+            visit(1, "change", false, "done"),
+            kickoff("1", 1),
+            reply("1", "changed it"),
+            visit(2, "polish", false, "asking"),
+            question(2),
+            reply("1", "Polish it?"),
+            done("1"),
+          ]),
+        ).toEqual([
+          ["change", undefined, undefined],
+          ["changed it", "r-1/1", undefined],
+          ["polish", undefined, undefined],
+          ["Polish it?", "r-1/2", true],
+        ]);
+      });
+
+      it("keeps the edits made while asking with the question", () => {
+        const edit = (itemId: string) => ({
+          type: "edit-location",
+          providerId: "acp",
+          turnId: "1",
+          itemId,
+          text: `${itemId}.ts:1`,
+        });
+        expect(
+          rows([
+            run(),
+            visit(1, "proposals", false, "asking"),
+            visit(2, "propose", false, "done"),
+            kickoff("1", 2),
+            question(1),
+            edit("a"),
+            edit("b"),
+            done("1"),
+          ]).at(-1),
+        ).toEqual(["Edits", "r-1/1", true]);
+      });
+    });
+
     it("counts the findings pinned during a stage on its row", () => {
       const finding = (id: string) => ({
         type: "item-completed",

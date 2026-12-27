@@ -561,6 +561,9 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			if (text == "hold-after-question") await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
 			CompleteCommand();
 			await CallWeavieToolAsync("completeStage", """{"outputs":{},"summary":"Ready for review"}""", ct).ConfigureAwait(false);
+		} else if (text == "complete-stage-with-finding") {
+			await NarratedCallAsync(_sessionId!, "claude", "pinFinding", """{"id":"cause","title":"The saved warning replays."}""", ct).ConfigureAwait(false);
+			await CallWeavieToolAsync("completeStage", """{"outputs":{},"summary":"Proposed it."}""", ct).ConfigureAwait(false);
 		} else if (text == "input-question") await QuestionAsync(ct).ConfigureAwait(false);
 		else if (text == "input-shared-stream") {
 			VisibilityContent("agent_message_chunk", "Checking the options.", "layout");

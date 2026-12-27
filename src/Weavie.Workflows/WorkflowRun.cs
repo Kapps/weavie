@@ -47,6 +47,9 @@ public sealed record WorkflowAsked {
 
 	/// <summary>Why the model handed it over (low confidence, refusal, failure, or its limit reached); empty when the user answers by design.</summary>
 	public required string Reason { get; init; }
+
+	/// <summary>Whether the completing stage's own turn asks it, in the <c>completeStage</c> reply; false when it is a turn of its own.</summary>
+	public bool InReply { get; init; }
 }
 
 /// <summary>One execution of a workflow, owned by a session and persisted with it.</summary>

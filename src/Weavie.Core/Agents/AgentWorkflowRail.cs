@@ -2,13 +2,18 @@ using Weavie.Workflows;
 
 namespace Weavie.Core.Agents;
 
-/// <summary>The rows a workflow run keeps in the session's conversation: one for the run, one per visit.</summary>
+/// <summary>The rows a workflow run keeps in the session's conversation: one for the run, one per visit, one per question a running turn asks.</summary>
 public static class AgentWorkflowRail {
 	/// <summary>The run's title row type.</summary>
 	public const string RunRow = "workflow-run";
 
 	/// <summary>A visit's row type.</summary>
 	public const string VisitRow = "workflow-visit";
+
+	/// <summary>
+	/// The row that marks where a running turn starts asking a question, carrying the origin a question's own turn carries.
+	/// </summary>
+	public const string QuestionRow = "workflow-question";
 
 	/// <summary>The row that marks where a finished run ended, carrying its title.</summary>
 	public const string RunEndRow = "workflow-run-end";
@@ -24,7 +29,7 @@ public static class AgentWorkflowRail {
 		ArgumentNullException.ThrowIfNull(conversation);
 		ArgumentNullException.ThrowIfNull(publish);
 		var held = conversation.Rows
-			.Where(message => message.Type is RunRow or VisitRow or RunEndRow)
+			.Where(message => message.Type is RunRow or VisitRow or QuestionRow or RunEndRow)
 			.ToDictionary(message => message.ItemId!, StringComparer.Ordinal);
 		foreach (var row in Rows(run, providerId)) {
 			if (!Same(row, held.GetValueOrDefault(row.ItemId!))) publish(row);
@@ -36,7 +41,7 @@ public static class AgentWorkflowRail {
 
 	/// <summary>
 	/// <paramref name="run"/>'s rows for provider <paramref name="providerId"/>: its title, then its visits in the order each
-	/// started, and its end once it finished; none for a run that keeps no visits.
+	/// started, the question the running turn asks, and its end once it finished; none for a run that keeps no visits.
 	/// </summary>
 	internal static IReadOnlyList<AgentPaneMessage> Rows(WorkflowRun run, string providerId) {
 		ArgumentNullException.ThrowIfNull(run);
@@ -66,6 +71,14 @@ public static class AgentWorkflowRail {
 					Camel(visit.State.ToString()), WorkflowProgress.Outcome(run, visit), visit.Reason, visit.Role, visit.OwnConversation,
 					visit.Started.ToUnixTimeMilliseconds(), visit.Ended?.ToUnixTimeMilliseconds(), visit.Attempts),
 			}),
+			.. run.Asked is { InReply: true } asked
+				? run.Visits.Where(visit => visit.State == WorkflowVisitState.Asking).Select(visit => new AgentPaneMessage {
+					Type = QuestionRow,
+					ProviderId = providerId,
+					ItemId = $"question:{run.Id}/{asked.Id}",
+					Origin = new AgentTurnOrigin.Workflow(run.Id, visit.Id, "question"),
+				})
+				: [],
 			.. run.IsFinished
 				? [new AgentPaneMessage { Type = RunEndRow, ProviderId = providerId, ItemId = $"run:{run.Id}:end", Run = title }]
 				: Array.Empty<AgentPaneMessage>(),

@@ -404,6 +404,7 @@ function flushEdits(output: AgentTranscriptEntry[], edits: AgentTranscriptEntry[
     turnId: edits[0]?.turnId,
     turnKey: edits[0]?.turnKey,
     ...(edits[0]!.visit === undefined ? {} : { visit: edits[0]!.visit }),
+    ...(edits[0]!.asked ? { asked: true } : {}),
     kind: "activity",
     label: "Edits",
     status: null,

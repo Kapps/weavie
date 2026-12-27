@@ -80,22 +80,28 @@ Acceptance: Core adapter test for the origin mapping; an ACP test that a stage t
   A stage's own rows (its prompts, replies and work) that a cut removes are gone for good; its visit row stays, with its
   outcome.
 - R3.8 When a run finishes, the host appends an end row once; it marks the end of the run for R4.1.
+- R3.9 When a stage in main completes and its `completeStage` reply asks the user a question, the host appends a
+  question row naming the visit that asks. It is in the journal before the reply reaches the agent, so what the agent
+  says next follows it. Any other question has a turn of its own and gets no such row.
 
 Acceptance: Hosting tests assert the rows and their order for a two-stage run, that reload appends nothing, and the
-conversation marker's category. Hosting tests assert R3.7 for a rewind and a `/clear`
+conversation marker's category. A Hosting test asserts R3.9's row, its place in the turn, and that a rewind past it
+records it again. Hosting tests assert R3.7 for a rewind and a `/clear`
 with a stage in the session's conversation, and a `/clear` with a stage in its own conversation.
 
 ## R4 What a stage owns (client projection)
 
 - R4.1 A stage that runs in main owns main's rows from its stage kickoff to the next boundary: a later stage kickoff
   in main, the first row of a visit that has no kickoff in main, a summary or notice kickoff, or the end of the run.
-  A boundary inside a turn moves to that turn's end, after any row the turn's end itself reports.
+  A boundary inside a turn moves to that turn's end, after any row the turn's end itself reports; a question row (R3.9)
+  is the exception, and gives the asking visit the rest of its turn at once.
 - R4.2 A stage that runs in its own conversation owns that conversation's rows from its kickoff to the next kickoff
   there. Main rows during it belong to no stage.
 - R4.3 Workflow-origin prompt rows are never drawn as prompts.
 - R4.4 A user message inside a main stage's extent belongs to that stage. The count of such messages is the row's
   `N from you` mark.
-- R4.5 Findings pinned inside an extent belong to the stage; the row shows `N findings`. A BTW card belongs to the
+- R4.5 Findings pinned inside an extent belong to the stage; the row shows `N findings`. The turn's findings are one
+  card, in the stage where the first was pinned. A BTW card belongs to the
   stage it was asked in: the one whose extent it falls in; else the stage reached last, when that stage has not spoken
   in main, as one working in its own conversation never does; else the next stage to start. Outside a running run it
   belongs to no stage.
@@ -105,7 +111,8 @@ with a stage in the session's conversation, and a `/clear` with a stage in its o
 - R4.7 A question asked in main about a stage that works in its own conversation owns only its own turn in main.
 
 Acceptance: vitest over recorded event sequences: a continue stage with a mid-stage user message, a fresh stage with a
-user message in main during it, a reused conversation split across two visits, and a boundary landing mid-turn.
+user message in main during it, a reused conversation split across two visits, a boundary landing mid-turn, and a
+question asked mid-turn.
 
 ## R5 The rail (client)
 
@@ -126,19 +133,19 @@ user message in main during it, a reused conversation split across two visits, a
 | Stage | Frame |
 | --- | --- |
 | working | blue outline |
-| waiting on the user | amber outline |
+| a stage waiting on the user | amber outline |
 | paused | red outline |
-| finished and open | green outline (the rail's done colour) with a 2px left bar |
+| finished and open, or a decision waiting on the user | green outline (the rail's done colour) with a 2px left bar |
 
 - R5.7 Nothing in a frame is indented. Rows of a frame keep their own colours.
 - R5.8 A group, a task list, or a task that holds stages is a label over its steps: a ring, its id, its marks and
   duration, with no frame. While it runs it shows no outcome. Its steps sit one step in.
 - R5.9 Each run of a group's own rows is a `decision` step inside it, where the rows fall: the question of its `if`
-  or `then` and the answer. While the group waits on it, it is the working step. Once answered it is a finished step
-  whose outcome is who answered and how (`you answered yes`). A visit records its latest answer only, so only a
-  group's latest decision shows one.
-- R5.10 A finished stage folds when a later stage's turn opens, not when it completes. A decision folds once a stage
-  of its run has started after it.
+  or `then` and the answer, marked with the prompts and findings that fell in it. While the group waits on it, it is an
+  open step that reads `needs you`. Once answered it is a finished step whose outcome is who answered and how
+  (`you answered yes`). A visit records its latest answer only, so only a group's latest decision shows one.
+- R5.10 A finished stage folds when a later stage's turn opens or a group holding it asks its question, not when it
+  completes. A decision folds once a stage of its run has started after it.
 - R5.11 Folds are applied unless the reader has scrolled up: such a reader sees no change until they return to the
   bottom. A reply the pane itself holds at its start line does not hold folds.
 - R5.12 One folded stage or decision is open at a time. Opening one folds the other; the groups holding it stay open.
@@ -151,9 +158,14 @@ user message in main during it, a reused conversation split across two visits, a
 - R5.18 With `agent.foldWorkflowStages` off, R5.10 never folds anything, so every finished stage is open; R4.3 still
   applies.
 - R5.19 A session with no run renders exactly as today. A run with no visit log renders as today.
+- R5.20 A group's question, and any question asked in a completing stage's reply (R3.9), closes the step before it.
+  While that step is folded, its findings are drawn at the top of the question's box, whichever conversation it worked
+  in; opening the step puts them back. When two questions follow one step, as when nested groups ask in turn, the first
+  of their boxes that shows has them. A step's question about itself stays in the step's own box.
 
 Acceptance: a headless e2e spec drives a three-stage run with a review loop through the fake agent and asserts: rows
-and marks; that stage one folds when stage two opens; that a scrolled-up reader's top row does not move; open and
+and marks; that stage one folds when stage two opens; that a group's question folds its last stage and is headed by the
+findings pinned there; that a scrolled-up reader's top row does not move; open and
 close; reload shows the same rail. The render budget tests pass.
 
 ## R6 Header bar

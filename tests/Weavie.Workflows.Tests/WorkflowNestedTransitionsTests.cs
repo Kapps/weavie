@@ -122,6 +122,7 @@ public sealed class WorkflowNestedTransitionsTests {
 		Assert.Null(question.Conversation);
 		Assert.StartsWith("Stage \"review\", inside \"group\" (entry 1 of 2: \"auth\") ran in its own conversation and completed.\nOutputs: verdict = bug", question.Text);
 		Assert.Contains($"question {asked.Run.Asked!.Id}", question.Text);
+		Assert.False(asked.Run.Asked.InReply);
 		Assert.Throws<WorkflowException>(() => Machine.Answer(asked.Run, asked.Run.Asked.Id + 1, "clean", ""));
 
 		run = Machine.Answer(asked.Run, asked.Run.Asked.Id, "clean", "").Run;
@@ -368,6 +369,7 @@ public sealed class WorkflowNestedTransitionsTests {
 		var run = machine.Start(TestWorkflows.Start).Run;
 		run = machine.Complete(WorkflowTransitions.Claim(run, run.Kickoff!), Json("""{"items":["x"]}"""), "listed").Step.Run;
 		run = machine.Complete(WorkflowTransitions.Claim(run, run.Kickoff!), Json("{}"), "did x").Step.Run;
+		Assert.Equal((null, true), (run.Kickoff, run.Asked!.InReply));
 		Assert.Contains("""
 			from stage "step", inside "each" (entry 1 of 1: "x"). The workflow always asks the user this.
 			- next (finishes this entry of "each")

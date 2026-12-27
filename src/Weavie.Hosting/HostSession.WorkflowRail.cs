@@ -5,12 +5,13 @@ namespace Weavie.Hosting;
 // A session's workflow run keeps a row for itself and one per visit in the session's own conversation; see
 // docs/specs/workflow-run-rail/requirements.md (R3).
 public sealed partial class HostSession {
+	private readonly WorkflowRailPublisher _workflowRail;
+
 	private void WireWorkflowConversations() {
-		var rail = new WorkflowRailPublisher(this);
-		Workflow.Changed += () => RetireWorkflowConversations(rail.PublishAsync());
+		Workflow.Changed += () => RetireWorkflowConversations(_workflowRail.PublishAsync());
 		// A rewind or /clear cuts the conversation's rows but never the run.
-		Agent.Session.HistoryCut += _ => rail.PublishAsync();
-		_ = rail.PublishAsync();
+		Agent.Session.HistoryCut += _ => _workflowRail.PublishAsync();
+		_ = _workflowRail.PublishAsync();
 	}
 
 	// Notes each run as a change leaves it, so a run another replaced (a continuation) is still recorded as it ended. Recording

@@ -489,7 +489,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = reviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspace, _ => false),
-				Workflows = new SessionWorkflowRegistry(workflowCatalog, workflow, roles),
+				Workflows = new SessionWorkflowRegistry(workflowCatalog, workflow, roles, () => Task.CompletedTask),
 				Scripts = ScriptRegistry.None,
 			});
 		var store = new AcpSessionStore(directory.Combine("acp-conversations.db"));

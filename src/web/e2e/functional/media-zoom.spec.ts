@@ -142,6 +142,41 @@ test("media fullscreen sits under the palette and ends on leaving the editor pan
   await page.locator(".search-input").click({ trial: true });
 });
 
+// Double-clicking a video zooms it, so the clicks it is made of leave playback and the frame on screen as they were.
+test("double-click zoom leaves a paused, ended or playing video as it was", async ({ page }) => {
+  await openFile(page, "landscape.webm");
+  const pane = page.locator(".editor-media");
+  const video = pane.locator("video");
+  await expect.poll(() => video.evaluate((element) => element.readyState)).toBeGreaterThan(0);
+  const state = () => video.evaluate(({ paused, currentTime }) => ({ paused, time: currentTime }));
+  // The held press gives the first click time to play before the second one lands.
+  const doubleClick = () => video.dblclick({ delay: 120 });
+
+  for (const [from, scale] of [
+    [4, 2],
+    [Number.POSITIVE_INFINITY, 1],
+  ] as const) {
+    const time = await video.evaluate(async (element, at) => {
+      element.pause();
+      const seeked = new Promise((resolve) =>
+        element.addEventListener("seeked", resolve, { once: true }),
+      );
+      element.currentTime = Math.min(at, element.duration);
+      await seeked;
+      return element.currentTime;
+    }, from);
+    await doubleClick();
+    await expect.poll(async () => (await zoomMatrix(pane)).a).toBe(scale);
+    expect(await state()).toEqual({ paused: true, time });
+  }
+
+  await video.click();
+  await expect.poll(async () => (await state()).paused).toBe(false);
+  await doubleClick();
+  await expect.poll(async () => (await zoomMatrix(pane)).a).toBe(2);
+  await expect.poll(async () => (await state()).paused).toBe(false);
+});
+
 // The pane's own playback bar plays, pauses, and seeks at 1×, zoomed, and rotated; fullscreen keeps the rotation.
 test("a video tab plays through its own controls, zoomed and rotated, and fullscreen keeps the turn", async ({
   page,

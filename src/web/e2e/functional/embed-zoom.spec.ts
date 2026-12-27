@@ -99,6 +99,31 @@ test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape,
   await expect(lightbox).toHaveCount(0);
 });
 
+test("a fullscreen preview outlives zooming an image whose author wrote Weavie's own pane mark", async ({
+  page,
+  weavie,
+}) => {
+  await writeFile(
+    join(weavie.workspace, "marked.md"),
+    `<img data-kind="photo" alt="marked" src="${ZOOM_IMAGE_SRC}">\n`,
+  );
+  await openFile(page, "marked.md");
+  await page.locator(".editor-preview-toggle").click();
+  const preview = page.locator(".editor-preview-body");
+  await expect(preview.getByAltText("marked")).toBeVisible();
+  await page.locator(".editor-surface .pane-fullscreen").click();
+  await expect(page.locator(".pane-area.fullscreen")).toBeVisible();
+
+  await preview.getByAltText("marked").hover();
+  await preview.locator(".embed-zoom-btn").click();
+  const lightbox = page.locator(".embed-lightbox");
+  await expect(lightbox).toBeFocused();
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(lightbox).toHaveCount(0);
+  await expect(preview).toBeVisible();
+});
+
 test("a lightbox blocks session shortcuts from changing the workspace behind it", async ({
   page,
 }) => {

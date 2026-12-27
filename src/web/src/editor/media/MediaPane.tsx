@@ -130,6 +130,17 @@ export default function MediaPane(props: {
     setError(`Unable to load ${basename(props.path)}.`);
   };
 
+  // A click on the video toggles it. A double-click zooms, so its second click undoes what its first one did.
+  let undoClick: (() => void) | undefined;
+  const clickPicture = (event: MouseEvent): void => {
+    const undo = event.detail === 2 ? undoClick : undefined;
+    undoClick = undefined;
+    // A pan captures the pointer, so the click that ends it targets the pane and never the video.
+    if (status() !== "ready" || !(event.target instanceof HTMLVideoElement)) return;
+    if (undo === undefined) undoClick = togglePlayback(event.target);
+    else undo();
+  };
+
   // Escape leaves fullscreen from anywhere in the pane; Space and the shared +/-/0 zoom keys act only on the
   // pane itself, so a focused control keeps its own keys.
   const viewKey = (key: string, onPane: boolean): boolean => {
@@ -166,12 +177,7 @@ export default function MediaPane(props: {
       tabindex="0"
       ref={host}
       {...zoom.handlers}
-      onClick={(event) => {
-        // A pan captures the pointer, so the click that ends it targets the pane and never the video.
-        if (status() === "ready" && event.target instanceof HTMLVideoElement) {
-          togglePlayback(event.target);
-        }
-      }}
+      onClick={clickPicture}
       onKeyDown={(event) => {
         if (
           !event.ctrlKey &&

@@ -92,14 +92,6 @@ function buildEditor(
     ...overrides,
     ...construction,
   });
-  // Linux PRIMARY paste runs on release, independently of Monaco's mousedown gesture.
-  const suppressMiddleClickPaste = (event: MouseEvent): void => {
-    if (event.button === 1 && editor.getOption(monaco.editor.EditorOption.scrollOnMiddleClick)) {
-      event.preventDefault();
-    }
-  };
-  container.addEventListener("mouseup", suppressMiddleClickPaste);
-  editor.onDidDispose(() => container.removeEventListener("mouseup", suppressMiddleClickPaste));
   const definitions = editor.getContribution<GotoDefinitionAtPositionEditorContribution>(
     GotoDefinitionAtPositionEditorContribution.ID,
   );

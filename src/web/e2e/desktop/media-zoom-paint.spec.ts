@@ -85,8 +85,10 @@ test("a zoomed image stays sharp and in proportion when it gets a layer of its o
             .find((row) => row.textContent.includes('checks.bmp')));
           row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
           const pane = await until(() => query('.editor-media-chrome') && query('.editor-media'));
-          for (let press = 0; press < 10; press++)
-            pane.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+          // Two points off the center leave the picture between pixels.
+          const { x, y } = pane.getBoundingClientRect();
+          for (const [deltaY, at] of [[-300, 210], [-2000, 330]])
+            pane.dispatchEvent(new WheelEvent('wheel', { deltaY, clientX: x + at, clientY: y + at, bubbles: true }));
           document.body.insertAdjacentHTML('beforeend',
             '<div style="position:fixed;inset:0 0 auto;height:8px;z-index:2147483647"></div>');
           const strip = document.body.lastElementChild;
@@ -106,7 +108,8 @@ test("a zoomed image stays sharp and in proportion when it gets a layer of its o
     },
   );
   for (const change of ["zoomed", "dot", "layer"]) {
-    expect.soft(measured[change]!.sharp, change).toBeGreaterThan(0.3);
+    // 0.58 on whole pixels, 0.43 between them, 0 when stretched.
+    expect.soft(measured[change]!.sharp, change).toBeGreaterThan(0.5);
     expect.soft(measured[change]!.square, change).toBeCloseTo(1, 1);
   }
 });

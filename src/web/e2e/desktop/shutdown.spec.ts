@@ -1,36 +1,8 @@
-import { once } from "node:events";
 import { mkdirSync } from "node:fs";
-import { createServer, type RequestListener } from "node:http";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
-
-// Runs `body` against a loopback server that answers the app's pages.
-async function withServer(
-  answer: RequestListener,
-  body: (origin: string) => Promise<void>,
-): Promise<void> {
-  const server = createServer((req, res) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    answer(req, res);
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  try {
-    await body(`http://127.0.0.1:${(server.address() as { port: number }).port}`);
-  } finally {
-    server.closeAllConnections();
-    server.close();
-  }
-}
-
-// Page code that sends the host a window event; `payload` is a page expression.
-const windowEvent = (name: string, payload: string) => `
-  window.__weaviePostMessage(JSON.stringify({
-    scope: 'host', session: null, kind: 'event', requestId: null,
-    feature: 'window', name: '${name}', error: null, payload: ${payload}
-  }));
-`;
+import { windowEvent, withServer } from "./page";
 
 for (const stage of ["welcome", "workspace"]) {
   test(`desktop shuts down cleanly from ${stage}`, async ({ desktop }) => {

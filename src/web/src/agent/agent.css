@@ -168,8 +168,10 @@
   margin-bottom: auto;
 }
 
-/* Never shorter than the whole transcript, whatever its rows measure; they stay on its bottom edge. */
+/* Never shorter than the whole transcript, whatever its rows measure; they stay on its bottom edge. Positioned because
+   WebKit re-places the layers inside a changed height only when a layer around them moves. */
 .agent-transcript-extent {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;

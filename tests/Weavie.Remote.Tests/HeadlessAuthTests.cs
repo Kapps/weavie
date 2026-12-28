@@ -16,7 +16,7 @@ public sealed class RemoteHeadlessFixture : IAsyncLifetime {
 		int port = Hosts.FreePort();
 		Host = await HostHandle.StartAsync(
 			Hosts.HeadlessDll,
-			["--remote", "--bind", "127.0.0.1", "--port", port.ToString(), "--token", Tokens.Correct,
+			["--remote", "--bind", "127.0.0.1", "--port", port.ToString(),
 				"--workspace", _workspace.Path, "--spawn-contract", WorkspaceControlProtocol.SpawnContract.ToString()],
 			port,
 			readyMarker: "open  http://",
@@ -345,19 +345,16 @@ public sealed class HeadlessLocalAuthTests(LocalHeadlessFixture fixture) : IClas
 /// </summary>
 public sealed class HeadlessStartupGuardTests {
 	[Theory]
-	[InlineData("bind-without-remote")]   // network bind without --remote
-	[InlineData("remote-without-token")]  // remote without a token
-	[InlineData("token-without-remote")]  // token without --remote
-	[InlineData("remote-without-contract")]
-	[InlineData("remote-with-wrong-contract")]
-	public async Task Refuses_to_start_for_unsafe_flag_combinations(string scenario) {
+	[InlineData("bind-without-remote", "requires --remote")]
+	[InlineData("remote-without-token", "requires a token")]
+	[InlineData("remote-without-contract", "requires --spawn-contract")]
+	[InlineData("remote-with-wrong-contract", "does not match worker contract")]
+	public async Task Refuses_to_start_for_unsafe_flag_combinations(string scenario, string reason) {
 		string[] extra = scenario switch {
 			"bind-without-remote" => ["--bind", "0.0.0.0"],
-			"remote-without-token" => ["--remote"],
-			"token-without-remote" => ["--token", "abc"],
-			"remote-without-contract" => ["--remote", "--token", "abc"],
-			"remote-with-wrong-contract" => ["--remote", "--token", "abc", "--spawn-contract",
-				(WorkspaceControlProtocol.SpawnContract + 1).ToString()],
+			"remote-without-token" => ["--remote", "--spawn-contract", WorkspaceControlProtocol.SpawnContract.ToString()],
+			"remote-without-contract" => ["--remote"],
+			"remote-with-wrong-contract" => ["--remote", "--spawn-contract", (WorkspaceControlProtocol.SpawnContract + 1).ToString()],
 			_ => throw new ArgumentOutOfRangeException(nameof(scenario)),
 		};
 		var args = new List<string> { "--port", Hosts.FreePort().ToString(), "--workspace", Path.GetTempPath() };
@@ -366,6 +363,6 @@ public sealed class HeadlessStartupGuardTests {
 		var (exitCode, output) = await HostHandle.RunToExitAsync(Hosts.HeadlessDll, args, TimeSpan.FromSeconds(45));
 
 		Assert.NotEqual(0, exitCode);
-		Assert.Contains("weavie-headless", output, StringComparison.Ordinal);
+		Assert.Contains(reason, output, StringComparison.Ordinal);
 	}
 }

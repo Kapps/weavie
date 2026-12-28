@@ -12,10 +12,11 @@ public sealed partial record RunnerOptions {
 		  --tls <none|proxy|tailscale>    TLS mode (default: none, loopback only)
 		  --public-host <host>           Public hostname (required for proxy TLS)
 		  --https-port <port>            Public HTTPS port (default: 443)
-		  --token <token>               Bearer token (default: generated)
 		  --auto-update [stable|latest]  Enable worker updates (default channel: stable)
 		  --manual-restart               Download updates, but apply one only when you press Restart Now
-		  --github-token <token>        GitHub token for update downloads
 		  --help                        Show this help
+
+		The token devices sign in with is in ~/.weavie/credentials/runner.key, created on the first start.
+		A GitHub token for update downloads, which only a private repository needs, goes in runner-github.key beside it.
 		""";
 }

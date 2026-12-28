@@ -4,8 +4,9 @@ using Weavie.Hosting.Web;
 namespace Weavie.Headless;
 
 /// <summary>
-/// The host's listening decision, resolved once from CLI/env. Only <see cref="Remote"/> binds the network and
-/// it mandates a token, so an exposed-but-unauthenticated host is unrepresentable; auth keys off the mode.
+/// The host's listening decision, resolved once from CLI/env and, for the token, standard input. Only
+/// <see cref="Remote"/> binds the network and it mandates a token, so an exposed-but-unauthenticated host is
+/// unrepresentable; auth keys off the mode.
 /// </summary>
 internal abstract record ListenMode {
 	private ListenMode() {
@@ -22,20 +23,16 @@ internal abstract record ListenMode {
 
 	/// <summary>
 	/// Resolves the mode, or <c>(null, error)</c> for an unsafe combination so the caller fails closed —
-	/// "exposed" always implies "authenticated."
+	/// "exposed" always implies "authenticated." A remote host reads its token as the first line of
+	/// <paramref name="input"/>: other accounts can read its arguments, and its children inherit its environment.
 	/// </summary>
-	public static (ListenMode? Mode, string? Error) Resolve(string[] args) {
+	public static (ListenMode? Mode, string? Error) Resolve(string[] args, TextReader input) {
+		ArgumentNullException.ThrowIfNull(input);
 		bool remote = HasFlag(args, "--remote")
 			|| IsTruthy(Environment.GetEnvironmentVariable("WEAVIE_SERVE_REMOTE"));
 		string? bind = Value(args, "--bind") ?? Environment.GetEnvironmentVariable("WEAVIE_SERVE_BIND");
-		string? token = Value(args, "--token") ?? Environment.GetEnvironmentVariable("WEAVIE_SERVE_TOKEN");
-		token = string.IsNullOrEmpty(token) ? null : token;
 
 		if (remote) {
-			if (token is null) {
-				return (null, "remote listening (--remote) requires a token — pass --token <t> or set WEAVIE_SERVE_TOKEN.");
-			}
-
 			string? contractValue = Value(args, "--spawn-contract");
 			if (!int.TryParse(contractValue, out int contract)) {
 				return (null, "remote listening (--remote) requires --spawn-contract <generation>.");
@@ -47,16 +44,16 @@ internal abstract record ListenMode {
 					+ $"{WorkspaceControlProtocol.SpawnContract}; refusing to start.");
 			}
 
+			if (input.ReadLine() is not { Length: > 0 } token) {
+				return (null, "remote listening (--remote) requires a token as the first line of standard input.");
+			}
+
 			return (new Remote(string.IsNullOrEmpty(bind) ? "0.0.0.0" : bind, token), null);
 		}
 
 		// Local mode refuses anything that would expose the host or imply auth.
 		if (bind is not null && !IsLoopback(bind)) {
 			return (null, $"--bind '{bind}' exposes a network interface and requires --remote (which mandates a token). Refusing.");
-		}
-
-		if (token is not null) {
-			return (null, "--token only applies with --remote; refusing an ambiguous configuration.");
 		}
 
 		return (new Local(), null);

@@ -17,6 +17,8 @@ public sealed class FileCredentialStore : ICredentialStore {
 		string path = PathFor(id);
 		string text;
 		try {
+			// One the user wrote by hand has whatever mode their umask gave it.
+			SecureFile.Restrict(path);
 			text = File.ReadAllText(path).Trim();
 		} catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
 			return null;
@@ -48,7 +50,8 @@ public sealed class FileCredentialStore : ICredentialStore {
 		return true;
 	}
 
-	private string PathFor(string id) {
+	/// <summary>The file that holds the secret for <paramref name="id"/>, whether or not it exists.</summary>
+	public string PathFor(string id) {
 		ArgumentException.ThrowIfNullOrEmpty(id);
 		if (!id.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-')) {
 			throw new ArgumentException($"Credential id '{id}' must be lowercase letters, digits, or dashes.", nameof(id));

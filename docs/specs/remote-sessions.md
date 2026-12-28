@@ -88,10 +88,14 @@ workspace's own path. Neither credential enters a URL, script, DOM, or referrer.
 `/folders`) ignores that cookie and is Bearer-only. It also takes the workers' token, with which a worker's page lists
 and opens the folders of its own machine.
 
-The workers' credential is a 128-bit, versioned HMAC derivation of the configured runner token. It is distinct from the
+The workers' credential is a 128-bit, versioned HMAC derivation of the runner token. It is distinct from the
 runner credential, shared by the machine's workers, and stable across runner restarts, so retained browser storage and an
-installed PWA keep working. Persistent deployments must configure the same generated 128-bit runner token on every start;
-the convenience token generated when none is configured intentionally rotates both credentials.
+installed PWA keep working.
+
+The runner's token is in `~/.weavie/credentials/runner.key`, readable only by its account. The first start creates it. To
+change it, replace the file's text and restart the runner, which rotates both credentials. The runner sends each worker
+its token as the first line of standard input. Neither token is ever an argument, which every account on the machine can
+read, or an environment variable, which agents and shells would inherit, and neither is printed.
 
 Worktree sessions are created inside the worker through the same shared `HostCore` flow used locally. The runner does not
 create one process per session.

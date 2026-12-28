@@ -1,4 +1,5 @@
 using Weavie.Core;
+using Weavie.Core.Credentials;
 using Weavie.Core.Remote;
 using Weavie.Hosting.Machines;
 using Weavie.Hosting.Web;
@@ -10,7 +11,8 @@ if (args.Contains("--help", StringComparer.Ordinal)) {
 	return 0;
 }
 
-var (options, optionsError) = RunnerOptions.Resolve(args);
+var credentials = new FileCredentialStore(WeaviePaths.CredentialsDir);
+var (options, optionsError) = RunnerOptions.Resolve(args, credentials);
 if (options is null) {
 	Console.Error.WriteLine($"[weavie-runner] {optionsError}");
 	return 1;
@@ -96,7 +98,7 @@ workspaces.Restore();
 Console.WriteLine($"[weavie-runner] worker headless: {options.HeadlessPath}");
 Console.WriteLine($"[weavie-runner] workspaces: {(workspaces.Known is { Count: > 0 } known ? string.Join(", ", known) : "none opened yet")}");
 Console.WriteLine($"[weavie-runner] address: {front.RegisterUrl(new Uri(app.Urls.First()).Port)}");
-Console.WriteLine($"[weavie-runner] runner token: {options.RunnerToken}");
+Console.WriteLine($"[weavie-runner] runner token: in {credentials.PathFor(RunnerOptions.RunnerCredential)}");
 Console.Out.Flush();
 
 await app.WaitForShutdownAsync().ConfigureAwait(false);

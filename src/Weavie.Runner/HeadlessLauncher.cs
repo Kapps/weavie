@@ -101,6 +101,7 @@ public sealed class HeadlessLauncher {
 		var info = new ProcessStartInfo {
 			FileName = isDll ? "dotnet" : workerPath,
 			WorkingDirectory = backend.WorkspaceRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+			RedirectStandardInput = true,
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			UseShellExecute = false,
@@ -110,7 +111,7 @@ public sealed class HeadlessLauncher {
 			info.ArgumentList.Add(workerPath);
 		}
 
-		// Workers are network-exposed: --remote requires the token (the worker refuses to start otherwise).
+		// Workers are network-exposed: --remote requires the token Spawn sends (the worker refuses to start otherwise).
 		info.ArgumentList.Add("--remote");
 		info.ArgumentList.Add("--port");
 		info.ArgumentList.Add(backend.Port.ToString());
@@ -122,8 +123,6 @@ public sealed class HeadlessLauncher {
 		}
 		info.ArgumentList.Add("--runner");
 		info.ArgumentList.Add(_runnerUrl());
-		info.ArgumentList.Add("--token");
-		info.ArgumentList.Add(backend.Token);
 		info.ArgumentList.Add("--spawn-contract");
 		info.ArgumentList.Add(RunnerIdentity.SpawnContract.ToString());
 
@@ -140,6 +139,11 @@ public sealed class HeadlessLauncher {
 		}
 
 		_ = process.DrainLinesAsync(Echo, Echo);
+		// Not an argument, which every account on the machine can read, nor a variable, which the worker's children inherit.
+		using (process.StandardInput) {
+			process.StandardInput.WriteLine(backend.Token);
+		}
+
 		return process;
 	}
 }

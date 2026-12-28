@@ -22,7 +22,7 @@ public sealed class HeadlessLauncherTests {
 		Assert.Equal(isDll ? "dotnet" : worker, info.FileName);
 		Assert.Equal(new[] {
 			"--remote", "--port", "8701", "--bind", Loopback, "--workspace", "/tmp/workspace",
-			"--runner", "http://127.0.0.1:8800", "--token", "token", "--spawn-contract", RunnerIdentity.SpawnContract.ToString(),
+			"--runner", "http://127.0.0.1:8800", "--spawn-contract", RunnerIdentity.SpawnContract.ToString(),
 		}, isDll ? info.ArgumentList.Skip(1) : info.ArgumentList);
 		if (isDll) {
 			Assert.Equal(worker, info.ArgumentList[0]);

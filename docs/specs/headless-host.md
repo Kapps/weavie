@@ -79,9 +79,9 @@ native window, geometry, and main-thread marshaling stripped out. Three files:
   while the page reloads — so a browser refresh just re-attaches a fresh socket and the page re-sends
   `ready`. Pushes made with no page connected are dropped (the page re-requests state on `ready`).
 - **`Program.cs`** — resolves local/remote binding and services, then constructs HostCore with the shared
-  `WorkspaceHttpServer`. Local mode mints a random token; remote mode requires the runner-supplied token.
+  `WorkspaceHttpServer`. Local mode mints a random token; remote mode reads the runner's from standard input.
   Port `0` remains the race-free OS-assigned-port path; after Kestrel and HostCore are ready, startup prints
-  the clean connect-page URL and its separately supplied workspace token.
+  the clean connect-page URL and, in local mode, its token.
 - **`HeadlessSession`** — builds the same `Weavie.Core` graph the native shells do (settings, commands /
   keybindings, the two terminal controllers, the `FileProviderService`, the IDE/registry MCP servers, the
   `LayoutStore` + per-slot editor state in `SessionStore`, change tracking) and runs the identical web-message dispatch,

@@ -67,7 +67,7 @@ export function RegisterAgentModal(props: {
       stacked
       class="session-prompt"
     >
-      <div class="confirm-hint">The runner prints its URL and token at startup</div>
+      <div class="confirm-hint">The runner prints its URL and its token file at startup</div>
       <input
         class="session-prompt-input ui-field ui-field-mono"
         type="text"

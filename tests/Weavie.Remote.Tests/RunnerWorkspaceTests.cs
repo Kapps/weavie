@@ -40,10 +40,23 @@ public sealed class RunnerWorkspaceTests : IAsyncLifetime {
 	public async Task A_repo_is_found_by_its_origin_only_once_its_folder_was_opened() {
 		string game = Repo("game", "git@github.com:example/game.git");
 
-		Assert.Null(await Runner.FindRepoAsync(Origin, CancellationToken.None));
+		Assert.Null(await Runner.FindRepoAsync(Origin, null, CancellationToken.None));
 		var opened = await Runner.OpenAsync(game, CancellationToken.None);
 
-		Assert.Equal(opened.Path, (await Runner.FindRepoAsync(Origin, CancellationToken.None))?.Path);
+		Assert.Equal(opened.Path, (await Runner.FindRepoAsync(Origin, null, CancellationToken.None))?.Path);
+	}
+
+	[Fact]
+	public async Task A_connected_checkout_is_found_before_one_opened_since() {
+		string game = Repo("game", Origin);
+		string second = Repo("game-2", Origin);
+		await Runner.OpenAsync(game, CancellationToken.None);
+		await Runner.OpenAsync(second, CancellationToken.None);
+
+		Assert.Equal(second, (await Runner.FindRepoAsync(Origin, null, CancellationToken.None))?.Folder);
+		Assert.Equal(game, (await Runner.FindRepoAsync(Origin, game, CancellationToken.None))?.Folder);
+		Directory.Delete(game, recursive: true);
+		Assert.Equal(second, (await Runner.FindRepoAsync(Origin, game, CancellationToken.None))?.Folder);
 	}
 
 	[Fact]

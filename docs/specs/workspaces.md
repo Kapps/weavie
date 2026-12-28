@@ -85,7 +85,8 @@ sequenceDiagram
   starts in the home folder of the runner's user. It reads the `origin` of each repo it lists to mark the matching one,
   and searches nothing else.
 - A folder with no `origin` can't be recognised on another machine, so its workspace has sessions only where it is.
-- With two checkouts of the main repo on a machine, the one opened last is used.
+- With two checkouts of the main repo on a machine, the one opened last is used. A window that is already on one stays
+  on it when it reconnects, for as long as that checkout is there.
 - A machine needs the main repo before it can hold the workspace's sessions in other repos.
 
 ## One worker per workspace

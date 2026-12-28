@@ -89,6 +89,25 @@ describe("addAgent", () => {
     expect(await resolve()).toBe("http://runner:8800/w/1/?token=new");
   });
 
+  it("stays on the checkout it connected to until the agent is added again", async () => {
+    await agents.addAgent(bob);
+    calls.answers.connect = { address: "a", folder: "/src/game", recognisable: true };
+    await resolve();
+    const abandoned = new AbortController();
+    abandoned.abort();
+    calls.answers.connect = { address: "b", folder: "/src/game-2", recognisable: true };
+    await calls.resolvers.get("remote:bob")!(abandoned.signal);
+    calls.log.length = 0;
+    await resolve();
+    await agents.addAgent(bob);
+    await resolve();
+
+    expect(calls.log.filter((entry) => entry.startsWith("connect {"))).toEqual([
+      'connect {"machine":"bob","connected":"/src/game"}',
+      'connect {"machine":"bob","connected":null}',
+    ]);
+  });
+
   it("drops a same-named agent's connection only once the new runner has answered", async () => {
     await agents.addAgent(bob);
     calls.log.length = 0;

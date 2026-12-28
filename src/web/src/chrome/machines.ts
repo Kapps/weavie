@@ -85,12 +85,16 @@ export function removeMachine(name: string): void {
 const ask = <T>(name: string, payload: object, signal: AbortSignal): Promise<T> =>
   homeFeature("machines").request(name, payload, signal);
 
-/** Where this window's workspace is on `machine`: null until a folder is picked, which needs a repo to know it by. */
+/**
+ * Where this window's workspace is on `machine`, first in the folder it is `connected` to. Null until a folder is
+ * picked, which needs a repo to know it by.
+ */
 export const findWorkspaceOn = (
   machine: string,
+  connected: string | null,
   signal: AbortSignal,
-): Promise<{ address: string | null; recognisable: boolean }> =>
-  ask("connect", { machine }, signal);
+): Promise<{ address: string | null; folder: string | null; recognisable: boolean }> =>
+  ask("connect", { machine, connected }, signal);
 
 /** The folders in `path` on `machine` (null for where it starts), marking this window's own repo when `match`. */
 export const listFolders = (

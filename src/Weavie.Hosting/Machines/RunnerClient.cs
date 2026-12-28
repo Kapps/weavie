@@ -39,9 +39,14 @@ public sealed class RunnerClient {
 	public async Task<IReadOnlyList<MachineWorkspace>> WorkspacesAsync(CancellationToken ct) =>
 		await SendAsync(HttpMethod.Get, MachineApi.Workspaces, null, MachineJson.Default.IReadOnlyListMachineWorkspace, ct).ConfigureAwait(false) ?? [];
 
-	/// <summary>The machine's workspace whose main repo is <paramref name="origin"/>, or null when none was opened there yet.</summary>
-	public Task<OpenMachineWorkspace?> FindRepoAsync(string origin, CancellationToken ct) => SendAsync(
-		HttpMethod.Get, $"{MachineApi.Find}?origin={Sent(origin)}", null, MachineJson.Default.OpenMachineWorkspace, ct);
+	/// <summary>
+	/// The machine's workspace whose main repo is <paramref name="origin"/>, or null when none was opened there yet: the
+	/// one in <paramref name="connected"/> while it is still there, else the one opened last.
+	/// </summary>
+	public Task<OpenMachineWorkspace?> FindRepoAsync(string origin, string? connected, CancellationToken ct) => SendAsync(
+		HttpMethod.Get,
+		$"{MachineApi.Find}?origin={Sent(origin)}{(connected is null ? null : $"&folder={Uri.EscapeDataString(connected)}")}",
+		null, MachineJson.Default.OpenMachineWorkspace, ct);
 
 	/// <summary>The folders in <paramref name="path"/>, or where the machine starts when null, marking checkouts of <paramref name="origin"/>.</summary>
 	public async Task<WorkspaceFolderListing> FoldersAsync(string? path, string? origin, CancellationToken ct) {

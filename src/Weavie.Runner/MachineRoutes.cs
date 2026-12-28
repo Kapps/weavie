@@ -19,8 +19,8 @@ internal static class MachineRoutes {
 			await Task.WhenAll(workspaces.Known.Select(async folder =>
 				new MachineWorkspace(WorkspaceBackend.PathOf(folder), folder, await workspaces.OriginAsync(folder, ct).ConfigureAwait(false)))).ConfigureAwait(false),
 			MachineJson.Default.IReadOnlyListMachineWorkspace));
-		api.MapGet(MachineApi.Find, async (string origin, CancellationToken ct) =>
-			await Answer(await workspaces.OpenRepoAsync(origin, ct).ConfigureAwait(false), ct).ConfigureAwait(false));
+		api.MapGet(MachineApi.Find, async (string origin, string? folder, CancellationToken ct) =>
+			await Answer(await workspaces.OpenRepoAsync(origin, folder, ct).ConfigureAwait(false), ct).ConfigureAwait(false));
 		api.MapGet(MachineApi.Folders, async (string? path, string? origin, CancellationToken ct) => Results.Json(
 			await workspaces.ListFoldersAsync(path, origin, ct).ConfigureAwait(false), MachineJson.Default.WorkspaceFolderListing));
 		api.MapPost(MachineApi.Open, (OpenFolderRequest request, CancellationToken ct) => Answer(workspaces.Open(request.Folder), ct));

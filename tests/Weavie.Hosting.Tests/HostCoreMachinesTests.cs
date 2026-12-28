@@ -48,6 +48,21 @@ public sealed class HostCoreMachinesTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task ReconnectingStaysOnTheSameCheckoutWhileItIsThere() {
+		await AddAsync(_devbox.Agent.Token);
+		_devbox.Folders["/src/game"] = Origin;
+		_devbox.Folders["/src/game-2"] = Origin;
+		var (Address, _) = await ConnectAsync();
+		var again = await ConnectAsync("/src/game");
+		_devbox.Folders.Remove("/src/game");
+		var moved = await ConnectAsync("/src/game");
+
+		Assert.Equal(_devbox.AddressOf("/src/game-2"), Address);
+		Assert.Equal(_devbox.AddressOf("/src/game"), again.Address);
+		Assert.Equal(_devbox.AddressOf("/src/game-2"), moved.Address);
+	}
+
+	[Fact]
 	public async Task AFolderWithNoOriginCantBeRecognisedElsewhere() {
 		using var notes = new TempDirectory("weavie-notes");
 		await AddAsync(_devbox.Agent.Token);
@@ -127,8 +142,10 @@ public sealed class HostCoreMachinesTests : IAsyncLifetime {
 	private Task<JsonElement> CloneAsync() =>
 		_host.HostRequestAsync<JsonElement>("machines", "clone", new { machine = "devbox", parent = "/src" });
 
-	private async Task<(string? Address, bool Recognisable)> ConnectAsync() {
-		var answer = await _host.HostRequestAsync<JsonElement>("machines", "connect", new { machine = "devbox" });
+	private Task<(string? Address, bool Recognisable)> ConnectAsync() => ConnectAsync(null);
+
+	private async Task<(string? Address, bool Recognisable)> ConnectAsync(string? connected) {
+		var answer = await _host.HostRequestAsync<JsonElement>("machines", "connect", new { machine = "devbox", connected });
 		return (answer.GetProperty("address").GetString(), answer.GetProperty("recognisable").GetBoolean());
 	}
 

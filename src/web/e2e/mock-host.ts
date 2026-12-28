@@ -676,6 +676,7 @@ export class MockHost {
       const workspace = this.machines.get(machine) ?? null;
       this.respond(message, {
         address: workspace === null ? null : `${workspace.url}/?token=mock`,
+        folder: null,
         recognisable: true,
       });
       return;

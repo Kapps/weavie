@@ -29,15 +29,16 @@ internal sealed class MachineFeature : IDisposable {
 				return Task.CompletedTask;
 			}),
 			feature.HandleConcurrent("connect", MessageActivity.Droppable("Finding the workspace on a machine"),
-				WireJson.Default.MachineName, WireJson.Default.MachineConnection, async (message, ct) => {
+				WireJson.Default.ConnectRequest, WireJson.Default.MachineConnection, async (message, ct) => {
 					var runner = machines.Runner(message.Machine);
 					if (window.Workspace is Workspace.Remote remote && remote.Machine == message.Machine) {
-						return new(runner.AddressOf(await runner.OpenAsync(remote.Folder, ct).ConfigureAwait(false)), true);
+						var open = await runner.OpenAsync(remote.Folder, ct).ConfigureAwait(false);
+						return new(runner.AddressOf(open), open.Folder, true);
 					}
 
 					string? origin = await window.Origin(ct).ConfigureAwait(false);
-					var found = origin is null ? null : await runner.FindRepoAsync(origin, ct).ConfigureAwait(false);
-					return new(found is null ? null : runner.AddressOf(found), origin is not null);
+					var found = origin is null ? null : await runner.FindRepoAsync(origin, message.Connected, ct).ConfigureAwait(false);
+					return new(found is null ? null : runner.AddressOf(found), found?.Folder, origin is not null);
 				}),
 			feature.HandleConcurrent("folders", MessageActivity.Droppable("Listing a machine's folders"),
 				WireJson.Default.FoldersRequest, WireJson.Default.WorkspaceFolderListing, async (message, ct) =>
@@ -89,6 +90,9 @@ internal sealed class MachineFeature : IDisposable {
 
 	internal sealed record MachineName(string Machine);
 
+	/// <summary>Finds the window's workspace, first in <c>Connected</c>: the folder there its connection was on before, or null.</summary>
+	internal sealed record ConnectRequest(string Machine, string? Connected);
+
 	internal sealed record MachineFolder(string Machine, string Folder);
 
 	internal sealed record MachineClone(string Machine, string Parent);
@@ -97,10 +101,10 @@ internal sealed class MachineFeature : IDisposable {
 	internal sealed record FoldersRequest(string Machine, string? Path, bool Match);
 
 	/// <summary>
-	/// The window's workspace on a machine: <c>Address</c> is null until a folder there is picked, which
+	/// The window's workspace on a machine: <c>Address</c> and <c>Folder</c> are null until one there is picked, which
 	/// <c>Recognisable</c> allows only for a workspace with an <c>origin</c> to know it by.
 	/// </summary>
-	internal sealed record MachineConnection(string? Address, bool Recognisable);
+	internal sealed record MachineConnection(string? Address, string? Folder, bool Recognisable);
 }
 
 /// <summary>What the page's window is opened on.</summary>

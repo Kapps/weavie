@@ -86,6 +86,8 @@ export function createAgentPaneScroll(
   // A fling the pane stopped: "hidden" while scrolling is off, then "settling" until the browser's next `scrollend`.
   let stopping: "hidden" | "settling" | null = null;
   let viewport = 0;
+  // Whether the scroller has a layout. Hiding it keeps the last viewport, so the reader's place follows what arrives.
+  let laidOut = false;
   let lineHeight = 0;
   // The latest reply the pin watches; one that arrives live while following starts with its top seen.
   let watchedId = saved?.watchedId ?? null;
@@ -213,6 +215,11 @@ export function createAgentPaneScroll(
   // After measurement keep the reader still, or bring a followed request or reply into view.
   const settle = (shrunk: boolean): void => {
     if (viewport === 0 || !element().isConnected) return;
+    // A hidden pane renders no rows to measure, so it keeps the reader's place and decides the rest once shown.
+    if (!laidOut) {
+      if (mode() === "reading") keepAnchor();
+      return;
+    }
     if (pendingReveal !== null && following() && !driving()) {
       const snapshot = shown();
       const owner = snapshot.pendingRowIndexes.find((index) =>
@@ -498,6 +505,12 @@ export function createAgentPaneScroll(
      * that a reply placed to be read from its start stays on its start line.
      */
     onResize(height: number): void {
+      if (height === 0) {
+        laidOut = false;
+        return;
+      }
+      const returning = !laidOut;
+      laidOut = true;
       const resized = height !== viewport;
       const shrunk = height < viewport;
       viewport = height;
@@ -506,6 +519,8 @@ export function createAgentPaneScroll(
       // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
       syncHold();
       settle(shrunk);
+      // A write made while the scroller had no layout never reached it.
+      if (returning) place(position);
     },
     scrollTo: moveTo,
     snapshot: (): AgentPaneScrollState => ({

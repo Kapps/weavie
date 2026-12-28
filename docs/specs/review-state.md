@@ -50,7 +50,7 @@ stateDiagram-v2
 Starting a review, clicking the chip of the review already open, and every re-list run one pipeline:
 resolve the base, ask git for the changed paths (tracked diff plus untracked files), read each before at
 the base and each current from disk, then replace the review state in one step. An empty list closes the
-review with a notice.
+review; only a diff someone asked for says so.
 
 A path keeps its kept text and its undo history iff its before in the new state equals its before in the
 old state, in text and existence. Every other path starts with kept equal to before. Paths missing from

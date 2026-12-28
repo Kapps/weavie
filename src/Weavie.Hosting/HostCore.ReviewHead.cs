@@ -90,13 +90,7 @@ public sealed partial class HostCore {
 		if (head.Review is not { } review) return;
 		if (head.Branch != review.Branch || head.MergeBase is null) {
 			PostForSession(session, () => {
-				if (!session.Changes.RetireReview(review)) return;
-				PushReviewActionToWeb(session, []);
-				Notify(session, "info", head.Branch != review.Branch
-					? head.Branch.Length == 0
-						? $"Closed the review {review.Label}: HEAD left '{review.Branch}'."
-						: $"Closed the review {review.Label}: the worktree is now on '{head.Branch}'."
-					: $"Closed the review {review.Label}: '{review.Target}' no longer exists.");
+				if (session.Changes.RetireReview(review)) PushReviewActionToWeb(session, []);
 			});
 			return;
 		}
@@ -112,7 +106,8 @@ public sealed partial class HostCore {
 		try {
 			// The snapshot's listing state was observed before its merge-base was read, so a HEAD move since voids both.
 			var listed = await ListReviewAsync(session, review with { MergeBase = mergeBase }, request, head.Listing, ct).ConfigureAwait(false);
-			if (listed.Refusal is { } refusal) NotifyResult(session, () => refusal);
+			// Nothing left to compare closes the review without a toast: nobody asked for this listing.
+			if (listed.Refusal is { Ok: false, Error: { } error }) Notify(session, "warn", error);
 			if (listed.Outcome == Listed.HeadMoved) session.ReviewHead.RefreshNow();
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
 			Notify(session, "warn", $"Couldn't refresh the review {review.Label}: {ex.Message}");

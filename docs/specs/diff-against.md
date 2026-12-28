@@ -52,12 +52,14 @@ omnibar or a dialog open, by the time the diff is ready, the review tab waits be
     Open --> Open: merge or rebase moves the merge-base (re-list from git)
     Open --> Open: a change git sees that the review can't account for (re-list from git)
     Open --> Closed: another branch, or detached HEAD, is checked out
+    Open --> Closed: nothing differs any more, or the target is gone
   ```
 
-  A branch change closes the review and says so in a toast. A git operation under way (rebase, `git am`,
-  bisect, a stopped merge, or anything holding the index lock) makes it wait until it finishes. A PR review
-  opens against a freshly fetched `origin/<base>` and follows it, so merging newer base work moves it too. A
-  review against `HEAD` or `HEAD^` follows HEAD, so committing reviewed work moves it out of that review.
+  These closes show no toast: nobody asked, and it would appear over whichever session is on screen. A git
+  operation under way (rebase, `git am`, bisect, a stopped merge, or anything holding the index lock) makes it
+  wait until it finishes. A PR review opens against a freshly fetched `origin/<base>` and follows it, so merging
+  newer base work moves it too. A review against `HEAD` or `HEAD^` follows HEAD, so committing reviewed work
+  moves it out of that review.
 
 ## The shared review-diff surface
 

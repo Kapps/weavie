@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Weavie.Core.Commands;
 using Xunit;
 
 namespace Weavie.Hosting.Tests;
@@ -22,10 +23,31 @@ public sealed class ReviewFollowsHeadTests {
 
 		TempGitRepo.Run(host.RepoRoot, "switch", "-q", "-c", "fresh", "main");
 
-		await Wait.UntilAsync(() => host.Bridge.PostedEvents("notifications", "show").Any(toast =>
-			toast.GetProperty("message").GetString()!.Contains("now on 'fresh'", StringComparison.Ordinal)));
+		await Wait.UntilAsync(() => session.Changes.Review is null);
 		var reopened = await host.DiffAgainstAsync(session, "main");
 		Assert.Equal("No changes against 'main'.", reopened.GetProperty("message").GetString());
+	}
+
+	[Theory]
+	[InlineData("update-ref refs/remotes/origin/main topic")] // the branch landed, and a fetch brought that in
+	[InlineData("switch -q -c fresh main")]
+	[InlineData("update-ref -d refs/remotes/origin/main")]
+	public async Task AReviewGitMadeObsolete_ClosesWithoutAToast(string git) {
+		await using var host = await TestHost.StartAsync(repo => {
+			Branch(repo, "topic", "topic.txt");
+			TempGitRepo.Run(repo, "update-ref", "refs/remotes/origin/main", "main");
+		});
+		var session = host.SelectedSession;
+		await host.SessionRequestAsync<JsonElement>(session, "commands", "invoke", new { id = CoreCommands.DiffAgainstBranchBase });
+		await Wait.UntilAsync(() => session.ReviewHead.Latest?.Review is not null);
+		host.Bridge.Clear();
+
+		TempGitRepo.Run(host.RepoRoot, git.Split(' '));
+
+		await Wait.UntilAsync(() => session.Changes.Review is null);
+		var asked = await host.DiffAgainstAsync(session, "HEAD");
+		Assert.Equal("No changes against 'HEAD'.", asked.GetProperty("message").GetString());
+		Assert.Empty(host.Bridge.PostedEvents("notifications", "show"));
 	}
 
 	[Fact]
@@ -71,8 +93,6 @@ public sealed class ReviewFollowsHeadTests {
 		string mergeBase = TempGitRepo.Run(host.RepoRoot, "rev-parse", "main").Trim();
 		await Wait.UntilAsync(() => session.Changes.Review?.MergeBase == mergeBase);
 		Assert.Equal("topic", session.Changes.Review!.Branch);
-		Assert.DoesNotContain(host.Bridge.PostedEvents("notifications", "show"),
-			toast => toast.GetProperty("message").GetString()!.StartsWith("Closed the review", StringComparison.Ordinal));
 	}
 
 	private static void Branch(string repo, string branch, string file) {

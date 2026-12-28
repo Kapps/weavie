@@ -81,6 +81,68 @@ export function agentTurns(count: number): Record<string, unknown>[] {
   ]).flat();
 }
 
+/** A workflow run that went through `stages`, each with the messages its work left; the last one still runs. */
+export function workflowRun(
+  stages: Record<string, Record<string, unknown>[]>,
+): Record<string, unknown>[] {
+  const names = Object.keys(stages);
+  return [
+    {
+      type: "workflow-run",
+      providerId: "acp",
+      itemId: "run:r-1",
+      run: {
+        id: "r-1",
+        workflow: "basic-task",
+        state: "running",
+        startedAtMs: 0,
+        endedAtMs: null,
+        prompt: "",
+        images: [],
+      },
+    },
+    ...names.flatMap((stage, index) => {
+      const id = index + 1;
+      const done = id < names.length;
+      return [
+        {
+          type: "workflow-visit",
+          providerId: "acp",
+          itemId: `visit:r-1/${id}`,
+          visit: {
+            run: "r-1",
+            id,
+            parent: 0,
+            stage,
+            kind: "work",
+            task: 0,
+            item: "",
+            pass: 1,
+            state: done ? "done" : "running",
+            summary: "",
+            reason: "",
+            role: null,
+            ownConversation: false,
+            startedAtMs: 0,
+            endedAtMs: done ? 1 : null,
+            attempts: 0,
+          },
+        },
+        {
+          type: "user-message",
+          providerId: "acp",
+          turnId: stage,
+          itemId: `kickoff-${id}`,
+          text: `do ${stage}`,
+          origin: { kind: "workflow", run: "r-1", visit: id, purpose: "stage" },
+        },
+        { type: "turn-completed", providerId: "acp", turnId: stage, status: "completed" },
+        ...stages[stage]!,
+      ];
+    }),
+  ];
+}
+
 /** Publishes the next small delta of a live reply, the way real agents deliver one; returns its index. */
 export function publishDelta(pane: AgentPane, itemId: string): number {
   const index = pane.deltas++;

@@ -11,6 +11,7 @@ import {
   test,
   untilStill,
   wheelUp,
+  workflowRun,
 } from "./harness/agent-pane";
 import { establishTouchEmulation, touchSession } from "./harness/fixtures";
 import { frames } from "./harness/render-budget";
@@ -509,6 +510,40 @@ test("expanding details while reading keeps the toggled header still", async ({
   ).toBeLessThanOrEqual(1);
   // The reader's own toggle is not new output.
   await expect(jumpToLatest(page)).not.toContainText("New output");
+});
+
+test("folding a stage from its pinned head, with its first rows scrolled away, keeps the pane working", async ({
+  page,
+  openPanes,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const pane = await openPanes({
+    "fold-pinned": workflowRun({ investigate: history.slice(0, 60), change: history.slice(60) }),
+  });
+  const { body } = pane;
+  await expect(page.getByText("Answer 29", { exact: true })).toBeInViewport();
+  const stage = body.locator(".agent-virtual-row", {
+    has: page.locator(".agent-rail-name", { hasText: "investigate" }),
+  });
+  await body.press("Home");
+  await stage.locator("button[aria-expanded=false]").click();
+  await expect(body.getByText("Prompt 0", { exact: true })).toBeVisible();
+  const answer = body.getByText("Answer 10", { exact: true });
+  await body.hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 300);
+    await expect(answer).toBeInViewport({ timeout: 100 });
+  }).toPass({ intervals: [50] });
+  await expect(stage).toHaveCount(0);
+
+  await page.locator(".agent-rail-pinned button[aria-expanded=true]").click();
+  await expect(stage).toBeInViewport();
+  await expect(answer).toHaveCount(0);
+  await stream(pane, "after-fold", 6);
+  await jumpToLatest(page).click();
+  await expect(body.getByText("Answer 29", { exact: true })).toBeInViewport();
+  expect(errors).toEqual([]);
 });
 
 test("focusing a link in an older row stops following, and streaming leaves it in view", async ({

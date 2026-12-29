@@ -19,6 +19,18 @@ const revision = (ms: number, change?: string) =>
     ...(change ? { change } : {}),
   });
 
+const agentPaneRight = {
+  root: {
+    type: "split",
+    dir: "row",
+    weights: [0.55, 0.45],
+    children: [
+      { type: "pane", id: "p_editor", kind: "editor" },
+      { type: "pane", id: "p_claude", kind: "terminal:claude" },
+    ],
+  },
+};
+
 test("Quick peek and Finding activity keep their reading place through corrections and restore each revision", async ({
   page,
   weavie,
@@ -406,7 +418,54 @@ test("a filtered reading position survives a session switch and an explicit cita
   await expect(heading).toBeInViewport({ ratio: 1 });
 });
 
-test("Quick peek opens beside the clicked citation at a reading width and keeps the width its edge is dragged to", async ({
+test("Quick peek opens at the click on a long citation and beside the whole citation from a key", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const surface = await createAcpSession(page, "long-citation");
+  const id = "how-far-away-an-enemy-wakes-when-the-camera-is-zoomed-out";
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id, title: "Enemies wake at 48 m.", detail: "Measured." })}`,
+  );
+  await expect(surface.locator(".agent-finding-title")).toBeVisible();
+  await submitAcpDraft(surface, `See \`${id}\`.`);
+  const cite = surface.locator(".agent-entry-result .agent-finding-ref");
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  const edges = async (element: typeof peek) => {
+    const { x, y, width, height } = (await element.boundingBox())!;
+    return { left: Math.round(x), right: Math.round(x + width), y, height };
+  };
+  const clickAt = async (x: number) => {
+    const { y, height } = await edges(cite);
+    await page.mouse.click(x, y + height / 2);
+  };
+  await expect(cite).toBeVisible();
+  const link = await edges(cite);
+  expect(link.right - link.left).toBeGreaterThan(400);
+
+  // The second click lands while the first peek is open, and moves it.
+  for (const x of [link.right - 12, link.left + 12]) {
+    await clickAt(x);
+    await expect.poll(async () => (await edges(peek)).left).toBe(x + 6);
+    // Level with the citation, or as near as its height allows inside the window.
+    const { y, height } = await edges(peek);
+    expect(y).toBeCloseTo(Math.min(link.y, 900 - 8 - height), 1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(cite).toBeFocused();
+  await cite.press("Enter");
+  await expect.poll(async () => (await edges(peek)).left).toBe(link.right + 6);
+
+  await page.keyboard.press("Escape");
+  await workflowTool(surface, "setLayout", agentPaneRight);
+  await expect.poll(async () => (await edges(cite)).left).toBeGreaterThan(900);
+  const far = (await edges(cite)).right - 12;
+  await clickAt(far);
+  await expect.poll(async () => (await edges(peek)).right).toBe(far - 6);
+});
+
+test("Quick peek opens at a reading width and keeps the width its edge is dragged to", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1800, height: 900 });
@@ -425,11 +484,6 @@ test("Quick peek opens beside the clicked citation at a reading width and keeps 
     .locator(".finding-reader-body")
     .evaluate((el) => Math.round(48 * Number.parseFloat(getComputedStyle(el).fontSize)));
   await expect.poll(width).toBe(reading);
-  // Level with the citation, or as near as its height allows inside the window.
-  const clicked = await box(cite);
-  const opened = await box(peek);
-  expect(opened.x).toBeCloseTo(clicked.x + clicked.width + 6, 1);
-  expect(opened.y).toBeCloseTo(Math.min(clicked.y, 900 - 8 - opened.height), 1);
 
   const drag = async (dx: number) => {
     const grip = await box(handle);
@@ -461,18 +515,8 @@ test("Quick peek opens beside the clicked citation at a reading width and keeps 
 
   // With more room left of the citation the peek sits left of it and its drag edge is its left one.
   await page.keyboard.press("Escape");
-  await workflowTool(surface, "setLayout", {
-    root: {
-      type: "split",
-      dir: "row",
-      weights: [0.55, 0.45],
-      children: [
-        { type: "pane", id: "p_editor", kind: "editor" },
-        { type: "pane", id: "p_claude", kind: "terminal:claude" },
-      ],
-    },
-  });
-  await cite.click();
+  await workflowTool(surface, "setLayout", agentPaneRight);
+  await cite.press("Enter");
   const right = async () => Math.round((await box(peek)).x + (await box(peek)).width);
   const start = Math.round((await box(cite)).x - 6);
   await expect.poll(right).toBe(start);
@@ -491,7 +535,7 @@ test("Quick peek opens beside the clicked citation at a reading width and keeps 
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1000, height: 900 });
   await surface.locator(".pane-fullscreen").click();
-  await cite.click();
+  await cite.press("Enter");
   const citation = await box(cite);
   await expect
     .poll(async () => Math.round((await box(peek)).x))

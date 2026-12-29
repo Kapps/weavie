@@ -1,3 +1,5 @@
+import type { PeekAnchor } from "./finding-readers";
+
 const MARGIN = 8;
 const GAP = 6;
 /** The narrowest Quick peek sits beside its anchor at, and the narrowest a drag makes it. */
@@ -25,12 +27,13 @@ export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: numb
 }
 
 /**
- * Sits beside the citation (or the Findings entry when the citation is offscreen), else above or below it, using
- * browser-reported layout. `width` is the width it wants; `setEdge` gets the side it drags from.
+ * Sits beside the click on the citation, or the whole citation when a key opened it (or the Findings entry when the
+ * citation is offscreen), else above or below it, using browser-reported layout. `width` is the width it wants;
+ * `setEdge` gets the side it drags from.
  */
 export function anchorFindingPeek(
   panel: HTMLElement,
-  citation: HTMLElement,
+  { citation, clicked }: PeekAnchor,
   entry: HTMLElement,
   width: () => number,
   setEdge: (edge: PeekEdge) => void,
@@ -58,8 +61,13 @@ export function anchorFindingPeek(
   };
   const geometry = new IntersectionObserver((entries) => {
     for (const item of entries) {
-      bounds.set(item.target, item.boundingClientRect);
-      if (item.target === citation) atCitation = item.isIntersecting;
+      let rect = item.boundingClientRect;
+      if (item.target === citation) {
+        atCitation = item.isIntersecting;
+        if (clicked !== null)
+          rect = new DOMRect(rect.left + clicked * rect.width, rect.top, 0, rect.height);
+      }
+      bounds.set(item.target, rect);
     }
     place();
   });

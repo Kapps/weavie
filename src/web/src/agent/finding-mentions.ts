@@ -7,6 +7,7 @@ import { hasTextSelection } from "../commands/context";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { agentBlock } from "./block-store";
+import type { PeekAnchor } from "./finding-readers";
 import { agentPaneModel } from "./pane-store";
 
 /** Whether the prose here is the primary conversation's, whose findings its mentions name. */
@@ -60,7 +61,9 @@ export function installFindingMentions(host: HTMLElement, session: ClientSession
     const link = mention(event);
     // A drag that selected text in the mention is not a press; a key press has no pointer detail.
     if (link === null || (event.detail > 0 && hasTextSelection())) return;
-    openFindingPeek(session, link);
+    const { left, width } = link.getBoundingClientRect();
+    const clicked = event.detail > 0 ? (event.clientX - left) / width : null;
+    openFindingPeek(session, { citation: link, clicked });
   };
   host.addEventListener("pointerover", describe);
   host.addEventListener("focusin", describe);
@@ -73,10 +76,11 @@ export function installFindingMentions(host: HTMLElement, session: ClientSession
   };
 }
 
-export function openFindingPeek(session: ClientSession, anchor: HTMLElement): boolean {
-  if (owners.get(anchor.closest<HTMLElement>(".agent-markdown")!) !== session) return false;
+export function openFindingPeek(session: ClientSession, anchor: PeekAnchor): boolean {
+  const { citation } = anchor;
+  if (owners.get(citation.closest<HTMLElement>(".agent-markdown")!) !== session) return false;
   const model = agentPaneModel(session);
-  const key = model?.findings().get(anchor.dataset.finding ?? "")?.block?.key;
+  const key = model?.findings().get(citation.dataset.finding ?? "")?.block?.key;
   const readers = model?.readers;
   const event = key && readers?.latest().get(key);
   if (!event || !readers) return false;

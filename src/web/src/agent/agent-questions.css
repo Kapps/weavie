@@ -208,7 +208,6 @@ label.agent-input-choice:hover {
 
 .agent-entry-answer .agent-disclosure-row {
   --row-pad-x: 0px;
-  white-space: normal;
   color: color-mix(in srgb, var(--fg) 75%, var(--dim));
 }
 

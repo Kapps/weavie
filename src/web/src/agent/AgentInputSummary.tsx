@@ -61,7 +61,7 @@ export function ResolvedInputSummary(props: {
 
   return (
     <Disclosure
-      summaryClass={DISCLOSURE_ROW}
+      summaryClass={`${DISCLOSURE_ROW} ui-row-stack`}
       class="agent-request-details agent-row-disclosure"
       label={
         <>

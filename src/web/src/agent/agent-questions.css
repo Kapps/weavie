@@ -15,6 +15,7 @@
 .agent-input-review,
 .agent-input-reviewed-question {
   grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 
 .agent-input-request {
@@ -31,7 +32,6 @@
   color: var(--fg);
   font: var(--font-prose);
   font-weight: var(--font-weight-emphasis);
-  overflow-wrap: anywhere;
 }
 
 .agent-question-description,
@@ -46,7 +46,6 @@
   gap: 16px;
   border: 1px solid var(--border);
   font: var(--font-prose);
-  overflow-wrap: anywhere;
 }
 
 .agent-choice-row .ui-row-desc {

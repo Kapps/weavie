@@ -127,7 +127,9 @@ test("a long typed answer shows in full while typed and reads in the question's 
     .trim();
   await box.fill(long);
   await box.press("Shift+Enter");
-  await box.pressSequentially("Second line");
+  const lastLine =
+    "Second line keeps MY_LONG_CONFIGURATION_OPTION_FOR_EVERY_WORKSPACE_ON_THIS_MACHINE";
+  await box.pressSequentially(lastLine);
   const hidden = await box.evaluate((element) => element.scrollHeight - element.clientHeight);
   expect(hidden).toBe(0);
   expect((await field.boundingBox())!.height).toBeGreaterThan(2 * oneLine);
@@ -135,11 +137,35 @@ test("a long typed answer shows in full while typed and reads in the question's 
 
   await card.locator(".agent-request-details > summary").click();
   const chosen = card.locator(".agent-input-choice.chosen > span");
-  expect(await chosen.innerText()).toBe(`${long}\nSecond line`);
+  expect(await chosen.innerText()).toBe(`${long}\n${lastLine}`);
+  const textRight = await chosen.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().right;
+  });
+  const cardBox = (await card.boundingBox())!;
+  expect(textRight).toBeLessThanOrEqual(cardBox.x + cardBox.width);
   const font = (element: Element) => getComputedStyle(element).fontFamily;
   expect(await chosen.evaluate(font)).toBe(
     await card.locator(".agent-question-title").evaluate(font),
   );
+});
+
+test("returning to the agent pane puts typing in the composer while a question waits", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "question-focus");
+  await submitAcpDraft(surface, "input-question");
+  const box = surface.getByRole("textbox", { name: "Other answer" });
+  const composer = surface.locator("[data-agent-composer] textarea");
+  await expect(box).toBeVisible();
+  await composer.fill("draft");
+  await page.keyboard.press("Control+2");
+  await expect(composer).not.toBeFocused();
+  await page.keyboard.press("Control+1");
+  await page.keyboard.type(" follow-up");
+  await expect(composer).toHaveValue("draft follow-up");
+  await expect(box).toHaveValue("");
 });
 
 test("a long question renders as markdown between its title and options at card width", async ({

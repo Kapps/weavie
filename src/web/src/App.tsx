@@ -826,7 +826,7 @@ export default function App(): JSX.Element {
       activeAgentSurface() === "structured" &&
       !authenticationTerminalActive()
     ) {
-      document.querySelector<HTMLTextAreaElement>(".agent-surface textarea")?.focus();
+      document.querySelector<HTMLTextAreaElement>("[data-agent-composer] textarea")?.focus();
       return;
     }
     // Resolve the focusable xterm by the selected session id, so focus lands correctly regardless of

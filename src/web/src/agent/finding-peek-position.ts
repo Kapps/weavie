@@ -1,25 +1,23 @@
 const MARGIN = 8;
 const GAP = 6;
-/** The narrowest Quick peek sits beside a block at, and the narrowest a drag makes it. */
+/** The narrowest Quick peek sits beside its anchor at, and the narrowest a drag makes it. */
 const MIN_WIDTH = 435;
 
-type Side = "left" | "right";
-/** The side a Quick peek beside a block drags from; `none` above or below, where it has no drag edge. */
-export type PeekEdge = Side | "none";
+/** The side a Quick peek beside its anchor drags from; `none` above or below, where it has no drag edge. */
+export type PeekEdge = "left" | "right" | "none";
 
-/** `wanted`, or as much of it as fits, on the first of `sides` of `rect` with room for at least the minimum. */
-function beside(rect: DOMRectReadOnly, wanted: number, sides: Side[]) {
-  for (const side of sides) {
-    const room =
-      side === "right" ? innerWidth - MARGIN - GAP - rect.right : rect.left - GAP - MARGIN;
-    if (room < MIN_WIDTH) continue;
-    const width = Math.min(wanted, room);
-    return { side, width, left: side === "right" ? rect.right + GAP : rect.left - GAP - width };
-  }
-  return null;
+/** `wanted`, or as much of it as fits, on the roomier side of `rect`; null when that lacks room for the minimum. */
+function beside(rect: DOMRectReadOnly, wanted: number) {
+  const right = innerWidth - rect.right;
+  const room = Math.max(right, rect.left) - GAP - MARGIN;
+  if (room < MIN_WIDTH) return null;
+  const width = Math.min(wanted, room);
+  return right >= rect.left
+    ? { side: "right" as const, width, left: rect.right + GAP }
+    : { side: "left" as const, width, left: rect.left - GAP - width };
 }
 
-/** Widths a drag of the free edge beside a block may reach: from the minimum to the window's edge on that side. */
+/** Widths a drag of the free edge may reach: from the minimum to the window's edge on that side. */
 export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: number) => number {
   const rect = panel.getBoundingClientRect();
   const room = edge === "left" ? rect.right - MARGIN : innerWidth - MARGIN - rect.left;
@@ -27,9 +25,8 @@ export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: numb
 }
 
 /**
- * Sits beside the reply holding the citation, else beside the citation (or the Findings entry when the citation is
- * offscreen), else above or below it, using browser-reported layout. `width` is the width it wants; `setEdge` gets
- * the side it drags from.
+ * Sits beside the citation (or the Findings entry when the citation is offscreen), else above or below it, using
+ * browser-reported layout. `width` is the width it wants; `setEdge` gets the side it drags from.
  */
 export function anchorFindingPeek(
   panel: HTMLElement,
@@ -38,7 +35,6 @@ export function anchorFindingPeek(
   width: () => number,
   setEdge: (edge: PeekEdge) => void,
 ) {
-  const reply = citation.closest(".agent-markdown")!;
   let atCitation = true;
   const anchor = () => (atCitation && citation.isConnected ? citation : entry);
   const bounds = new Map<Element, DOMRectReadOnly>();
@@ -48,12 +44,7 @@ export function anchorFindingPeek(
     const rect = bounds.get(anchor());
     if (!rect || !size) return;
     const wanted = width();
-    const block = anchor() === citation ? bounds.get(reply) : undefined;
-    // Beside the reply only its roomier side can hold the minimum.
-    const spot =
-      (block &&
-        beside(block, wanted, [block.left > innerWidth - block.right ? "left" : "right"])) ??
-      beside(rect, wanted, ["right", "left"]);
+    const spot = beside(rect, wanted);
     const above = rect.top - GAP - MARGIN;
     const below = innerHeight - MARGIN - GAP - rect.bottom;
     const available = spot ? innerHeight - 2 * MARGIN : Math.max(above, below);
@@ -73,7 +64,7 @@ export function anchorFindingPeek(
     place();
   });
   const measure = () => {
-    for (const element of [citation, reply, entry]) {
+    for (const element of [citation, entry]) {
       geometry.unobserve(element);
       geometry.observe(element);
     }

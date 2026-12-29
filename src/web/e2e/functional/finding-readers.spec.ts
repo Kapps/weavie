@@ -406,7 +406,7 @@ test("a filtered reading position survives a session switch and an explicit cita
   await expect(heading).toBeInViewport({ ratio: 1 });
 });
 
-test("Quick peek opens beside the reply at a reading width and keeps the width its edge is dragged to", async ({
+test("Quick peek opens beside the clicked citation at a reading width and keeps the width its edge is dragged to", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1800, height: 900 });
@@ -421,14 +421,15 @@ test("Quick peek opens beside the reply at a reading width and keeps the width i
   const width = async () => Math.round((await box(peek)).width);
   await cite.click();
   await expect(peek).toBeVisible();
-  const reply = await cite.evaluate(
-    (el) => el.closest(".agent-markdown")!.getBoundingClientRect().right,
-  );
   const reading = await peek
     .locator(".finding-reader-body")
     .evaluate((el) => Math.round(48 * Number.parseFloat(getComputedStyle(el).fontSize)));
   await expect.poll(width).toBe(reading);
-  expect((await box(peek)).x).toBeGreaterThan(reply);
+  // Level with the citation, or as near as its height allows inside the window.
+  const clicked = await box(cite);
+  const opened = await box(peek);
+  expect(opened.x).toBeCloseTo(clicked.x + clicked.width + 6, 1);
+  expect(opened.y).toBeCloseTo(Math.min(clicked.y, 900 - 8 - opened.height), 1);
 
   const drag = async (dx: number) => {
     const grip = await box(handle);
@@ -458,7 +459,7 @@ test("Quick peek opens beside the reply at a reading width and keeps the width i
   await cite.click();
   await expect.poll(width).toBe(reading - 160);
 
-  // With the agent pane on the right the peek sits left of the reply and its drag edge is its left one.
+  // With more room left of the citation the peek sits left of it and its drag edge is its left one.
   await page.keyboard.press("Escape");
   await workflowTool(surface, "setLayout", {
     root: {
@@ -473,9 +474,7 @@ test("Quick peek opens beside the reply at a reading width and keeps the width i
   });
   await cite.click();
   const right = async () => Math.round((await box(peek)).x + (await box(peek)).width);
-  const start = await cite.evaluate((el) =>
-    Math.round(el.closest(".agent-markdown")!.getBoundingClientRect().left - 6),
-  );
+  const start = Math.round((await box(cite)).x - 6);
   await expect.poll(right).toBe(start);
   await drag(60);
   await expect.poll(width).toBe(reading - 220);
@@ -487,8 +486,8 @@ test("Quick peek opens beside the reply at a reading width and keeps the width i
   await drag(-(await box(handle)).x);
   await expect.poll(async () => Math.round((await box(peek)).x)).toBe(8);
 
-  // A reply that fills the window leaves no room beside it, so the peek sits beside the citation, as wide as the
-  // room there. That room is fractional, yet a key press from it is kept.
+  // With less room than its width the peek is as wide as the room. That room is fractional, yet a key press from
+  // it is kept.
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1000, height: 900 });
   await surface.locator(".pane-fullscreen").click();

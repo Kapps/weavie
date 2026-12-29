@@ -81,11 +81,11 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   sent during a turn steers it when the provider supports steering, or waits in the queue. If a side conversation
   closes, an open comment stays available to copy.
 - **Quick peek.** An exact finding ID in inline code or emphasis in a primary reply or walkthrough opens a
-  reader level with that citation and right beside the click, or beside the whole citation when a key opened it: on
-  the side with more room, or above or below when neither side has enough. It opens 48em of the reading font wide;
-  there, dragging its free edge, or Resize Quick Peek and the arrow keys, sets a width this device keeps for every
-  later peek, within the room available. Above or below it has no drag edge. The transcript keeps its place. Escape or
-  Close returns focus to the citation. Its evidence takes keyboard focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
+  reader level with that citation and right beside the click, or beside the part of it in view when a key opened it:
+  on the side with more room, or above or below when neither side has enough. Scrolling a table sideways leaves it
+  where it is, clear of the mouse. It opens 48em of the reading font wide; there, dragging its free edge, or Resize Quick
+  Peek and the arrow keys, sets a width this device keeps for every later peek, within the room available. Above or
+  below it has no drag edge. The transcript keeps its place. Escape or Close returns focus to the citation. Its evidence takes keyboard focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
   Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start collapsed.
   In Quick peek and Activity, collapsed points use the same preview setting as the conversation card.
 - **Finding activity.** The Findings button opens a session-owned editor tab with a searchable, newest-first

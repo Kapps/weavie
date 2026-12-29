@@ -1713,8 +1713,11 @@ export default function App(): JSX.Element {
           (session !== null && agentPaneModel(session)?.findingNavigation.focus()) || false,
       ),
       registerCapturedCommand(CommandIds.peekAgentFinding, ({ session }) => {
-        const anchor = document.activeElement;
-        return () => !!session && anchor instanceof HTMLElement && openFindingPeek(session, anchor);
+        const citation = document.activeElement;
+        return () =>
+          !!session &&
+          citation instanceof HTMLElement &&
+          openFindingPeek(session, { citation, clicked: null });
       }),
       registerCommand(CommandIds.openFindingActivity, (args, { session }) => {
         if (!session) return false;

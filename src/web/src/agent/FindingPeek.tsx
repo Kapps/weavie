@@ -11,6 +11,7 @@ import { currentFonts } from "../fonts";
 import type { AgentPaneModel } from "./AgentPaneModel";
 import { FindingEvidence } from "./FindingEvidence";
 import { anchorFindingPeek, type PeekEdge, peekWidthLimit } from "./finding-peek-position";
+import type { PeekAnchor } from "./finding-readers";
 import "./finding-readers.css";
 
 // Until dragged, Quick peek is this many of the reading font's em wide: about 100 characters a line.
@@ -56,7 +57,7 @@ export function FindingEntry(props: { model: AgentPaneModel }): JSX.Element {
 
 function Peek(props: {
   model: AgentPaneModel;
-  anchor: HTMLElement;
+  anchor: PeekAnchor;
   entry: HTMLButtonElement;
 }): JSX.Element {
   const readers = props.model.readers;
@@ -84,7 +85,7 @@ function Peek(props: {
   onMount(() => {
     placement = anchorFindingPeek(panel, props.anchor, props.entry, width, setEdge);
     createEffect(on(resize.size, placement.place, { defer: true }));
-    props.anchor.setAttribute("aria-expanded", "true");
+    props.anchor.citation.setAttribute("aria-expanded", "true");
     createEffect(() => setContext("agentFindingPeekResizable", edge() !== "none"));
     const unregister = registerCommand(CommandIds.resizeFindingPeek, (_args, { session }) => {
       if (session !== props.model.session) return false;
@@ -95,7 +96,7 @@ function Peek(props: {
       if (
         e.target instanceof Node &&
         !panel.contains(e.target) &&
-        !props.anchor.contains(e.target) &&
+        !props.anchor.citation.contains(e.target) &&
         !insideOmnibar(e.target)
       )
         readers.closePeek();
@@ -110,7 +111,7 @@ function Peek(props: {
     document.addEventListener("pointerdown", outside, true);
     body.focus({ preventScroll: true });
     onCleanup(() => {
-      props.anchor.setAttribute("aria-expanded", "false");
+      props.anchor.citation.setAttribute("aria-expanded", "false");
       setContext("agentFindingPeekResizable", false);
       unregister();
       placement.dispose();

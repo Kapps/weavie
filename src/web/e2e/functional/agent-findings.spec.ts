@@ -458,7 +458,7 @@ test("a finding comment steers its running BTW and leaves staged context in that
   await expect(chip).toContainText("Keep for later");
 });
 
-test("citations open Quick peek beside the reply and only View in conversation reveals the original card", async ({
+test("citations open Quick peek and only View in conversation reveals the original card", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-finding-mention");

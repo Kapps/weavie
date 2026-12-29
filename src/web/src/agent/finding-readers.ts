@@ -15,12 +15,18 @@ export interface FindingEvent {
   blockKey: string;
 }
 
+/** Where a Quick peek opened: its citation, and how far along the citation the click was, 0 to 1, or null from a key. */
+export interface PeekAnchor {
+  citation: HTMLElement;
+  clicked: number | null;
+}
+
 export function createFindingReaders(session: ClientSession, historyComplete: Accessor<boolean>) {
   let published: readonly AgentPaneUpdate[] | undefined;
   const [entries, setEntries] = createSignal<readonly FindingEvent[]>([]);
   // Unattributed evidence is searchable in Activity but cannot be a pin, a correction or a citation target.
   const events = createMemo(() => entries().filter((entry) => entry.kind !== "saved"));
-  const [peek, setPeek] = createSignal<{ key: string; anchor: HTMLElement } | null>(null);
+  const [peek, setPeek] = createSignal<{ key: string; anchor: PeekAnchor } | null>(null);
   const [selection, setSelection] = createSignal<{ key: string } | null>(null);
   const [query, setQuery] = createSignal("");
   const [reveal, setReveal] = createSignal<{ key: string } | null>(null);
@@ -131,7 +137,7 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
         }
       });
     },
-    showPeek(key: string, anchor: HTMLElement) {
+    showPeek(key: string, anchor: PeekAnchor) {
       batch(() => {
         read(key);
         setPeek({ key, anchor });

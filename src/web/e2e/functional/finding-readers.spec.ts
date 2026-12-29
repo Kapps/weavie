@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { openCommandPalette, promptCommand, runCommand, showParked } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
@@ -418,21 +419,20 @@ test("a filtered reading position survives a session switch and an explicit cita
   await expect(heading).toBeInViewport({ ratio: 1 });
 });
 
-test("Quick peek opens at the click on a long citation and beside the whole citation from a key", async ({
-  page,
-}) => {
+const longId = "how_far_away_an_enemy_wakes_when_the_camera_is_zoomed_out";
+
+async function citeAtLength(page: Page, session: string, reply: string) {
   await page.setViewportSize({ width: 1800, height: 900 });
-  const surface = await createAcpSession(page, "long-citation");
-  const id = "how-far-away-an-enemy-wakes-when-the-camera-is-zoomed-out";
+  const surface = await createAcpSession(page, session);
   await submitAcpDraft(
     surface,
-    `block:claude:pinFinding:${JSON.stringify({ id, title: "Enemies wake at 48 m.", detail: "Measured." })}`,
+    `block:claude:pinFinding:${JSON.stringify({ id: longId, title: "Enemies wake at 48 m.", detail: "Measured." })}`,
   );
   await expect(surface.locator(".agent-finding-title")).toBeVisible();
-  await submitAcpDraft(surface, `See \`${id}\`.`);
+  await submitAcpDraft(surface, reply);
   const cite = surface.locator(".agent-entry-result .agent-finding-ref");
-  const peek = page.getByRole("dialog", { name: "Quick peek" });
-  const edges = async (element: typeof peek) => {
+  await expect(cite).toBeVisible();
+  const edges = async (element: Locator) => {
     const { x, y, width, height } = (await element.boundingBox())!;
     return { left: Math.round(x), right: Math.round(x + width), y, height };
   };
@@ -440,7 +440,18 @@ test("Quick peek opens at the click on a long citation and beside the whole cita
     const { y, height } = await edges(cite);
     await page.mouse.click(x, y + height / 2);
   };
-  await expect(cite).toBeVisible();
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  return { surface, cite, peek, edges, clickAt };
+}
+
+test("Quick peek opens at the click on a long citation and beside the whole citation from a key", async ({
+  page,
+}) => {
+  const { surface, cite, peek, edges, clickAt } = await citeAtLength(
+    page,
+    "long-citation",
+    `See \`${longId}\`.`,
+  );
   const link = await edges(cite);
   expect(link.right - link.left).toBeGreaterThan(400);
 
@@ -463,6 +474,34 @@ test("Quick peek opens at the click on a long citation and beside the whole cita
   const far = (await edges(cite)).right - 12;
   await clickAt(far);
   await expect.poll(async () => (await edges(peek)).right).toBe(far - 6);
+});
+
+test("Quick peek stays beside the part of its citation in view as a table scrolls the click away", async ({
+  page,
+}) => {
+  const { surface, cite, peek, edges, clickAt } = await citeAtLength(
+    page,
+    "scrolled-citation",
+    `Distances:\n\n| Evidence | Trace |\n| --- | --- |\n| \`${longId}\` | \`${"capture_".repeat(8)}\` |`,
+  );
+  const table = surface.locator(".agent-entry-result table");
+  const scrollTo = (left: number) =>
+    table.evaluate((element, to) => {
+      element.scrollLeft = to;
+      return element.scrollLeft;
+    }, left);
+  const peekLeft = async () => (await edges(peek)).left;
+  const click = (await edges(cite)).left + 12;
+  await clickAt(click);
+  await expect.poll(peekLeft).toBe(click + 6);
+
+  expect(await scrollTo(260)).toBe(260);
+  const start = (await edges(table)).left;
+  expect((await edges(cite)).right).toBeGreaterThan(start);
+  await expect.poll(peekLeft).toBe(start + 6);
+  await expect(peek).toBeInViewport({ ratio: 1 });
+  await scrollTo(0);
+  await expect.poll(peekLeft).toBe(click + 6);
 });
 
 test("Quick peek opens at a reading width and keeps the width its edge is dragged to", async ({

@@ -27,9 +27,9 @@ export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: numb
 }
 
 /**
- * Sits beside the click on the citation, or the whole citation when a key opened it (or the Findings entry when the
- * citation is offscreen), else above or below it, using browser-reported layout. `width` is the width it wants;
- * `setEdge` gets the side it drags from.
+ * Sits beside the click on the citation, kept to the part in view, or the whole citation when a key opened it (or
+ * the Findings entry when the citation is offscreen), else above or below it, using browser-reported layout. `width`
+ * is the width it wants; `setEdge` gets the side it drags from.
  */
 export function anchorFindingPeek(
   panel: HTMLElement,
@@ -64,8 +64,11 @@ export function anchorFindingPeek(
       let rect = item.boundingClientRect;
       if (item.target === citation) {
         atCitation = item.isIntersecting;
-        if (clicked !== null)
-          rect = new DOMRect(rect.left + clicked * rect.width, rect.top, 0, rect.height);
+        if (clicked !== null) {
+          const { left, right } = item.intersectionRect;
+          const x = Math.max(left, Math.min(right, rect.left + clicked * rect.width));
+          rect = new DOMRect(x, rect.top, 0, rect.height);
+        }
       }
       bounds.set(item.target, rect);
     }

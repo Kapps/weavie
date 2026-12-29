@@ -476,32 +476,30 @@ test("Quick peek opens at the click on a long citation and beside the whole cita
   await expect.poll(async () => (await edges(peek)).right).toBe(far - 6);
 });
 
-test("Quick peek stays beside the part of its citation in view as a table scrolls the click away", async ({
+test("Quick peek holds still as the wheel scrolls its citation sideways out of a table", async ({
   page,
 }) => {
   const { surface, cite, peek, edges, clickAt } = await citeAtLength(
     page,
     "scrolled-citation",
-    `Distances:\n\n| Evidence | Trace |\n| --- | --- |\n| \`${longId}\` | \`${"capture_".repeat(8)}\` |`,
+    `Distances:\n\n| Evidence | Trace |\n| --- | --- |\n| \`${longId}\` | \`${"capture_".repeat(16)}\` |`,
   );
   const table = surface.locator(".agent-entry-result table");
-  const scrollTo = (left: number) =>
-    table.evaluate((element, to) => {
-      element.scrollLeft = to;
-      return element.scrollLeft;
-    }, left);
-  const peekLeft = async () => (await edges(peek)).left;
+  const scrolled = () => table.evaluate((element) => element.scrollLeft);
   const click = (await edges(cite)).left + 12;
   await clickAt(click);
-  await expect.poll(peekLeft).toBe(click + 6);
+  await expect.poll(async () => (await edges(peek)).left).toBe(click + 6);
+  const opened = await edges(peek);
 
-  expect(await scrollTo(260)).toBe(260);
-  const start = (await edges(table)).left;
-  expect((await edges(cite)).right).toBeGreaterThan(start);
-  await expect.poll(peekLeft).toBe(start + 6);
-  await expect(peek).toBeInViewport({ ratio: 1 });
-  await scrollTo(0);
-  await expect.poll(peekLeft).toBe(click + 6);
+  // The mouse stays where it clicked, so a peek that followed the citation would come under it and take the wheel.
+  for (let left = 100; left <= 600; left += 100) {
+    await page.mouse.wheel(100, 0);
+    await expect.poll(scrolled).toBe(left);
+  }
+  expect((await edges(cite)).right).toBeLessThan((await edges(table)).left);
+  expect(await edges(peek)).toEqual(opened);
+  await page.keyboard.press("Escape");
+  await expect(cite).toBeFocused();
 });
 
 test("Quick peek opens at a reading width and keeps the width its edge is dragged to", async ({

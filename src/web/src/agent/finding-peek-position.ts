@@ -27,9 +27,9 @@ export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: numb
 }
 
 /**
- * Sits beside the click on the citation, kept to the part in view, or the whole citation when a key opened it (or
- * the Findings entry when the citation is offscreen), else above or below it, using browser-reported layout. `width`
- * is the width it wants; `setEdge` gets the side it drags from.
+ * Sits beside the click on the citation, or the whole citation when a key opened it (or the Findings entry when the
+ * citation is offscreen), else above or below it, using browser-reported layout. Its place holds as a table scrolls
+ * the citation sideways. `width` is the width it wants; `setEdge` gets the side it drags from.
  */
 export function anchorFindingPeek(
   panel: HTMLElement,
@@ -40,11 +40,15 @@ export function anchorFindingPeek(
 ) {
   let atCitation = true;
   const anchor = () => (atCitation && citation.isConnected ? citation : entry);
-  const bounds = new Map<Element, DOMRectReadOnly>();
+  // Following the citation as its table scrolls would slide the peek under the mouse, where it takes the wheel.
+  const frame = citation.closest("table") ?? citation;
+  const openedAt = frame.scrollLeft;
+  const seen = new Map<Element, IntersectionObserverEntry>();
+  let cited: DOMRect | undefined;
   let size: ResizeObserverSize | undefined;
   panel.style.width = `${Math.min(width(), innerWidth - 2 * MARGIN)}px`;
   const place = () => {
-    const rect = bounds.get(anchor());
+    const rect = anchor() === citation ? cited : seen.get(entry)?.boundingClientRect;
     if (!rect || !size) return;
     const wanted = width();
     const spot = beside(rect, wanted);
@@ -60,22 +64,19 @@ export function anchorFindingPeek(
     panel.style.top = `${spot ? Math.max(MARGIN, Math.min(rect.top, innerHeight - MARGIN - height)) : above >= below ? rect.top - GAP - height : rect.bottom + GAP}px`;
   };
   const geometry = new IntersectionObserver((entries) => {
-    for (const item of entries) {
-      let rect = item.boundingClientRect;
-      if (item.target === citation) {
-        atCitation = item.isIntersecting;
-        if (clicked !== null) {
-          const { left, right } = item.intersectionRect;
-          const x = Math.max(left, Math.min(right, rect.left + clicked * rect.width));
-          rect = new DOMRect(x, rect.top, 0, rect.height);
-        }
-      }
-      bounds.set(item.target, rect);
-    }
+    for (const item of entries) seen.set(item.target, item);
+    const view = seen.get(frame)!;
+    const link = seen.get(citation)!.boundingClientRect;
+    const { left, right, top, bottom } = view.intersectionRect;
+    atCitation = view.isIntersecting && link.bottom >= top && link.top <= bottom;
+    const at = (along: number) =>
+      Math.max(left, Math.min(right, link.left + frame.scrollLeft - openedAt + along * link.width));
+    const start = at(clicked ?? 0);
+    cited = new DOMRect(start, link.top, at(clicked ?? 1) - start, link.height);
     place();
   });
   const measure = () => {
-    for (const element of [citation, entry]) {
+    for (const element of [citation, frame, entry]) {
       geometry.unobserve(element);
       geometry.observe(element);
     }

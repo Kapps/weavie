@@ -3,6 +3,7 @@ import type { AgentInputQuestion } from "../bridge";
 import { setContext } from "../commands/context";
 import { liveIndexedKeyLabel } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
+import { AgentAnswerBox } from "./AgentAnswerBox";
 import { agentInputDraft, agentInputRequestKey } from "./AgentInputDrafts";
 import { QuestionActions, QuestionHeading } from "./AgentQuestionPresentation";
 import {
@@ -102,13 +103,11 @@ export function ChoiceRequestActions(
             if (other().trim() !== "") answer(other().trim());
           }}
         >
-          <input
-            class="agent-choice-other ui-field"
-            type="text"
+          <AgentAnswerBox
             placeholder="Other…"
-            aria-label="Other answer"
+            required={false}
             value={other()}
-            onInput={(event) => draft.setAnswers({ [id]: [event.currentTarget.value] })}
+            onInput={(value) => draft.setAnswers({ [id]: [value] })}
           />
           <button
             type="submit"

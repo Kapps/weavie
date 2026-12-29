@@ -476,13 +476,13 @@ test("Quick peek opens at the click on a long citation and beside the whole cita
   await expect.poll(async () => (await edges(peek)).right).toBe(far - 6);
 });
 
-test("Quick peek holds still as the wheel scrolls its citation sideways out of a table", async ({
+test("Quick peek holds still as the wheel scrolls its table, and follows the citation as the window resizes", async ({
   page,
 }) => {
   const { surface, cite, peek, edges, clickAt } = await citeAtLength(
     page,
     "scrolled-citation",
-    `Distances:\n\n| Evidence | Trace |\n| --- | --- |\n| \`${longId}\` | \`${"capture_".repeat(16)}\` |`,
+    `Distances:\n\n| Evidence | Trace |\n| --- | --- |\n| \`${longId}\` | \`${"capture_".repeat(9)}\` |`,
   );
   const table = surface.locator(".agent-entry-result table");
   const scrolled = () => table.evaluate((element) => element.scrollLeft);
@@ -500,6 +500,26 @@ test("Quick peek holds still as the wheel scrolls its citation sideways out of a
   expect(await edges(peek)).toEqual(opened);
   await page.keyboard.press("Escape");
   await expect(cite).toBeFocused();
+
+  // With more room the browser scrolls the table back, which moves the citation without the wheel.
+  await page.mouse.wheel(-100, 0);
+  await expect.poll(scrolled).toBe(500);
+  const along = 540;
+  await clickAt((await edges(cite)).left + along);
+  await expect(peek).toBeVisible();
+  await page.setViewportSize({ width: 3600, height: 900 });
+  await expect.poll(scrolled).toBeLessThan(300);
+  await expect
+    .poll(async () => (await edges(peek)).left - (await edges(cite)).left)
+    .toBe(along + 6);
+
+  // From a key the peek is beside what the table shows of a citation wider than it.
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await cite.press("Enter");
+  const shown = await edges(table);
+  expect((await edges(cite)).right).toBeGreaterThan(shown.right);
+  await expect.poll(async () => (await edges(peek)).left).toBe(shown.right + 6);
 });
 
 test("Quick peek opens at a reading width and keeps the width its edge is dragged to", async ({

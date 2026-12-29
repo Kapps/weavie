@@ -27,9 +27,9 @@ export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: numb
 }
 
 /**
- * Sits beside the click on the citation, or the whole citation when a key opened it (or the Findings entry when the
- * citation is offscreen), else above or below it, using browser-reported layout. Its place holds as a table scrolls
- * the citation sideways. `width` is the width it wants; `setEdge` gets the side it drags from.
+ * Sits beside the click on the citation, or the part of it in view when a key opened it (or the Findings entry when
+ * the citation is offscreen), else above or below it, using browser-reported layout. Its place holds as a table
+ * scrolls the citation sideways. `width` is the width it wants; `setEdge` gets the side it drags from.
  */
 export function anchorFindingPeek(
   panel: HTMLElement,
@@ -69,8 +69,10 @@ export function anchorFindingPeek(
     const link = seen.get(citation)!.boundingClientRect;
     const { left, right, top, bottom } = view.intersectionRect;
     atCitation = view.isIntersecting && link.bottom >= top && link.top <= bottom;
+    // A table given more room scrolls itself back: the peek follows the citation then.
+    const held = frame.scrollLeft - Math.min(openedAt, frame.scrollWidth - frame.clientWidth);
     const at = (along: number) =>
-      Math.max(left, Math.min(right, link.left + frame.scrollLeft - openedAt + along * link.width));
+      Math.max(left, Math.min(right, link.left + held + along * link.width));
     const start = at(clicked ?? 0);
     cited = new DOMRect(start, link.top, at(clicked ?? 1) - start, link.height);
     place();

@@ -49,9 +49,14 @@ test("title-only ACP choices show their question and retain the answer through h
       await card.screenshot({ path: testInfo.outputPath(`question-${width}-${colorScheme}.png`) });
     }
   }
-  await page.setViewportSize({ width: 1400, height: 850 });
   await card.locator(".agent-choice-row", { hasText: second }).click();
   await expect(surface.locator(".agent-markdown").last()).toContainText(second);
+  // At this width the folded answer wraps, and its row holds every line.
+  const row = (await card.locator(".agent-request-details > summary").boundingBox())!;
+  const answer = (await card.locator(".agent-answer-label").boundingBox())!;
+  expect(answer.y + answer.height).toBeLessThanOrEqual(row.y + row.height);
+  await card.screenshot({ path: testInfo.outputPath("answer-390.png") });
+  await page.setViewportSize({ width: 1400, height: 850 });
   await card.locator(".agent-request-details > summary").click();
   await expect(card.locator(".agent-question-title")).toHaveText(question);
   await expect(card.locator(".agent-input-choice.chosen")).toContainText(second);

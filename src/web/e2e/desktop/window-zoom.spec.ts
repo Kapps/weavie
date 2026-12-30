@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
+import { windowEvent, withServer } from "./page";
 import { clickWindowCenter, sendControlChord } from "./windows-input";
 
 test("welcome and workspace zoom the WebView and share its saved level", async ({ desktop }) => {
@@ -113,4 +114,40 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
     server.closeAllConnections();
     server.close();
   }
+});
+
+test("an empty prompt has nothing to scroll sideways in an enlarged window", async ({
+  desktop,
+}) => {
+  const answer = Promise.withResolvers<string>();
+  await withServer(
+    (req, res) => {
+      answer.resolve(req.url!);
+      res.end();
+    },
+    async (origin) => {
+      const app = await desktop(
+        (workspace) => `
+        if (self === top) addEventListener('load', async () => {
+          const until = async test => { while (!test()) await new Promise(resolve => setTimeout(resolve, 20)); };
+          if (location.pathname === '/welcome.html') {
+            ${windowEvent("menu", `{action: 'open-recent', key: ${JSON.stringify(workspace)}}`)}
+            return;
+          }
+          await until(() => document.querySelector('.session-rail-add') && !document.querySelector('#splash'));
+          const normal = innerWidth;
+          const mac = /Mac/.test(navigator.platform);
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: '=', ctrlKey: !mac, metaKey: mac, bubbles: true }));
+          await until(() => Math.abs(innerWidth * 1.1 - normal) < 3);
+          document.querySelector('.session-rail-add').click();
+          const prompt = () => document.querySelector('.session-composer-prompt > textarea');
+          await until(() => prompt()?.clientWidth > 0);
+          prompt().scrollLeft = 1000;
+          await fetch(${JSON.stringify(origin)} + '/scrolled-' + prompt().scrollLeft);
+        });
+      `,
+      );
+      expect(await Promise.race([answer.promise, app.exited])).toBe("/scrolled-0");
+    },
+  );
 });

@@ -132,7 +132,7 @@ function mountWalkthroughCode(
     widgetsParent: document.body,
     model,
     dimension: { width: mount.clientWidth, height: mount.clientHeight },
-    overrides: {
+    overrides: () => ({
       readOnly: true,
       domReadOnly: true,
       glyphMargin: false,
@@ -141,7 +141,7 @@ function mountWalkthroughCode(
       wrappingIndent: "deepIndent",
       scrollbar: { vertical: "hidden", handleMouseWheel: false, alwaysConsumeMouseWheel: false },
       padding: { top: 4, bottom: 4 },
-    },
+    }),
     hiddenSource: HIDDEN_AREAS_SOURCE,
     onHeight: (height) => {
       mount.style.height = `${height}px`;

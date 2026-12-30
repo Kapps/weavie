@@ -629,7 +629,7 @@ export interface FontSpec {
 }
 
 export interface EditorOptionsSpec {
-  inlayHints: "on" | "off" | "offUnlessPressed" | "onUnlessPressed";
+  inlayHints: "offInReviews" | "on" | "off" | "offUnlessPressed" | "onUnlessPressed";
   minimap: boolean;
   bracketPairColorization: boolean;
   smoothScrolling: boolean;

@@ -31,6 +31,34 @@ export const windowEvent = (name: string, payload: string) => `
   }));
 `;
 
+/** Page code that opens `file` of the test's `workspace`, then runs `body`, which can call `until` and `query`. */
+export const withFileOpen = (workspace: string, file: string, body: string) => `
+  if (self === top) addEventListener('load', async () => {
+    if (location.pathname === '/welcome.html') {
+      ${windowEvent("menu", `{action: 'open-recent', key: ${JSON.stringify(workspace)}}`)}
+      return;
+    }
+    const until = async (find) => {
+      for (;;) {
+        const found = find();
+        if (found) return found;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    const query = (selector) => document.querySelector(selector);
+    await until(() => query('.editor[data-ready="true"]') && !query('#splash'));
+    const input = query('.tb-omnibar-input');
+    input.focus();
+    input.click();
+    input.value = '${file}';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const row = await until(() => [...document.querySelectorAll('.tb-omnibar-row')]
+      .find((row) => row.textContent.includes('${file}')));
+    row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    ${body}
+  });
+`;
+
 /**
  * The pixels a Linux app has painted below a strip of `color`, three bytes each, read through X once the strip is
  * on screen. A page that recolours its strip with each change gets the screen that holds the change.

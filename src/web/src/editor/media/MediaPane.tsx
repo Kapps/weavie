@@ -8,6 +8,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { type ClientSession, mediaResourceUrl } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
 import { CommandIds } from "../../commands/types";
@@ -206,8 +207,10 @@ export default function MediaPane(props: {
                 />
               }
             >
-              {/* biome-ignore lint/a11y/useMediaCaption: workspace video files carry no caption tracks. */}
-              <video
+              {/* Created in the page, not cloned from a Solid template: WebKit on macOS 27.0–27.2 counts a cloned
+                  video as off screen for good, and its picture can go black until the tab is reopened. */}
+              <Dynamic
+                component="video"
                 class="editor-media-content"
                 ref={setVideo}
                 src={src}

@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
-import { paintedBelow, windowEvent, withServer } from "./page";
+import { paintedBelow, withFileOpen, withServer } from "./page";
 
 // A 2048×3200 1-bit BMP of 4px red and blue checks: too fine to tell apart when fitted, plain at 8×.
 function checks(): Buffer {
@@ -61,29 +61,10 @@ test("a zoomed image stays sharp and in proportion when it gets a layer of its o
     async (origin) => {
       const app = await desktop((workspace) => {
         writeFileSync(join(workspace, "checks.bmp"), checks());
-        return `
-        if (self === top) addEventListener('load', async () => {
-          if (location.pathname === '/welcome.html') {
-            ${windowEvent("menu", `{action: 'open-recent', key: ${JSON.stringify(workspace)}}`)}
-            return;
-          }
-          const until = async (find) => {
-            for (;;) {
-              const found = find();
-              if (found) return found;
-              await new Promise((resolve) => setTimeout(resolve, 20));
-            }
-          };
-          const query = (selector) => document.querySelector(selector);
-          await until(() => query('.editor[data-ready="true"]') && !query('#splash'));
-          const input = query('.tb-omnibar-input');
-          input.focus();
-          input.click();
-          input.value = 'checks.bmp';
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          const row = await until(() => [...document.querySelectorAll('.tb-omnibar-row')]
-            .find((row) => row.textContent.includes('checks.bmp')));
-          row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        return withFileOpen(
+          workspace,
+          "checks.bmp",
+          `
           const pane = await until(() => query('.editor-media-chrome') && query('.editor-media'));
           // Two points off the center leave the picture between pixels.
           const { x, y } = pane.getBoundingClientRect();
@@ -101,8 +82,8 @@ test("a zoomed image stays sharp and in proportion when it gets a layer of its o
           await paint('zoomed', '00ff01', () => {});
           await paint('dot', '01ff00', () => query('.session-chip .session-status').classList.add('status-working'));
           await paint('layer', '01ff01', () => { query('.editor-media-zoom').style.willChange = 'transform'; });
-        });
-      `;
+        `,
+        );
       });
       await Promise.race([done.promise, app.exited]);
     },

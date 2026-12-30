@@ -76,12 +76,13 @@ test("ACP custom answers submit by Send and Enter and choices use their rebound 
 }) => {
   const surface = await createAcpSession(page, "question-answers");
   const pending = surface.locator(".agent-entry-question.agent-entry-waiting");
+  const box = pending.getByRole("textbox", { name: "Other answer" });
   for (const method of ["Send", "Enter"]) {
     await submitAcpDraft(surface, "input-question");
     const answer = `Keep both in a compact history via ${method}`;
-    await pending.locator(".agent-choice-other").fill(answer);
+    await box.fill(answer);
     if (method === "Send") await pending.getByRole("button", { name: "Send", exact: true }).click();
-    else await pending.locator(".agent-choice-other").press("Enter");
+    else await box.press("Enter");
     await expect(surface.locator(".agent-markdown").last()).toContainText(answer);
     await expect(pending).toHaveCount(0);
   }
@@ -107,6 +108,64 @@ test("ACP custom answers submit by Send and Enter and choices use their rebound 
   await page.keyboard.press("Alt+Shift+2");
   await expect(surface.locator(".agent-markdown").last()).toContainText(second);
   await expect(pending).toHaveCount(0);
+});
+
+test("a long typed answer shows in full while typed and reads in the question's font once answered", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "long-answer");
+  await submitAcpDraft(surface, "input-question");
+  const card = surface.locator(".agent-entry-question");
+  const box = card.getByRole("textbox", { name: "Other answer" });
+  const field = card.locator(".agent-answer-box");
+  const send = card.getByRole("button", { name: "Send", exact: true });
+  const oneLine = (await field.boundingBox())!.height;
+  expect(oneLine).toBe((await send.boundingBox())!.height);
+
+  const long = "Keep every reply visible and fold the work between them into one line. "
+    .repeat(4)
+    .trim();
+  await box.fill(long);
+  await box.press("Shift+Enter");
+  const lastLine =
+    "Second line keeps MY_LONG_CONFIGURATION_OPTION_FOR_EVERY_WORKSPACE_ON_THIS_MACHINE";
+  await box.pressSequentially(lastLine);
+  const hidden = await box.evaluate((element) => element.scrollHeight - element.clientHeight);
+  expect(hidden).toBe(0);
+  expect((await field.boundingBox())!.height).toBeGreaterThan(2 * oneLine);
+  await box.press("Enter");
+
+  await card.locator(".agent-request-details > summary").click();
+  const chosen = card.locator(".agent-input-choice.chosen > span");
+  expect(await chosen.innerText()).toBe(`${long}\n${lastLine}`);
+  const textRight = await chosen.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().right;
+  });
+  const cardBox = (await card.boundingBox())!;
+  expect(textRight).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  const font = (element: Element) => getComputedStyle(element).fontFamily;
+  expect(await chosen.evaluate(font)).toBe(
+    await card.locator(".agent-question-title").evaluate(font),
+  );
+});
+
+test("returning to the agent pane puts typing in the composer while a question waits", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "question-focus");
+  await submitAcpDraft(surface, "input-question");
+  const box = surface.getByRole("textbox", { name: "Other answer" });
+  const composer = surface.locator("[data-agent-composer] textarea");
+  await expect(box).toBeVisible();
+  await composer.fill("draft");
+  await page.keyboard.press("Control+2");
+  await expect(composer).not.toBeFocused();
+  await page.keyboard.press("Control+1");
+  await page.keyboard.type(" follow-up");
+  await expect(composer).toHaveValue("draft follow-up");
+  await expect(box).toHaveValue("");
 });
 
 test("a long question renders as markdown between its title and options at card width", async ({

@@ -15,6 +15,7 @@
 .agent-input-review,
 .agent-input-reviewed-question {
   grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 
 .agent-input-request {
@@ -31,7 +32,6 @@
   color: var(--fg);
   font: var(--font-prose);
   font-weight: var(--font-weight-emphasis);
-  overflow-wrap: anywhere;
 }
 
 .agent-question-description,
@@ -46,7 +46,6 @@
   gap: 16px;
   border: 1px solid var(--border);
   font: var(--font-prose);
-  overflow-wrap: anywhere;
 }
 
 .agent-choice-row .ui-row-desc {
@@ -103,9 +102,14 @@
   margin-top: 6px;
 }
 
-.agent-choice-other {
+.agent-answer-box {
   min-width: 0;
   flex: 1;
+  padding-block: calc((var(--control-h) - var(--font-chrome-line)) / 2 - 1px);
+}
+
+.agent-answer-box > textarea {
+  field-sizing: content;
 }
 
 .agent-question-actions {
@@ -146,6 +150,8 @@
   align-items: baseline;
   gap: 6px;
   padding: 2px 4px;
+  font: var(--font-prose);
+  white-space: pre-wrap;
   cursor: pointer;
 }
 
@@ -164,6 +170,7 @@ label.agent-input-choice:hover {
   padding-left: 10px;
   border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   color: var(--dim);
+  font: var(--font-prose);
 }
 
 .agent-input-reviewed-question {

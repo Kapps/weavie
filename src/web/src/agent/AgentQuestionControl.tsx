@@ -1,5 +1,6 @@
 import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import type { AgentInputQuestion } from "../bridge";
+import { AgentAnswerBox } from "./AgentAnswerBox";
 
 export function AgentQuestionControl(props: {
   question: AgentInputQuestion;
@@ -165,15 +166,13 @@ function ChoiceList(props: {
           <span>Other</span>
         </label>
         <Show when={custom()}>
-          <input
-            class="ui-field"
-            type="text"
+          <AgentAnswerBox
+            placeholder="Type another answer"
             required={props.question.required}
             value={customAnswer()}
-            placeholder="Type another answer"
-            onInput={(event) => {
-              setCustomAnswer(event.currentTarget.value);
-              commit(multiple ? advertised() : [], true, event.currentTarget.value);
+            onInput={(value) => {
+              setCustomAnswer(value);
+              commit(multiple ? advertised() : [], true, value);
             }}
           />
         </Show>

@@ -1088,8 +1088,9 @@ test.describe("ACP composer", () => {
     await expect(request.getByText("Second choice.", { exact: true })).toBeVisible();
     await request.getByRole("checkbox", { name: "One" }).check();
     await request.getByRole("checkbox", { name: "Other" }).check();
-    await request.locator('input[placeholder="Type another answer"]').fill("custom");
-    await request.getByRole("button", { name: "Submit answers" }).click();
+    const other = request.getByRole("textbox", { name: "Other answer" });
+    await other.fill("custom");
+    await other.press("Enter");
 
     expect(await waitForAgentPayload("input")).toMatchObject({
       requestId: "input-multiple",
@@ -1178,7 +1179,7 @@ test.describe("ACP composer", () => {
     await expect(rows).toHaveCount(0);
 
     publishPane(choice("choice-other"));
-    const other = page.locator(".agent-choice-other");
+    const other = page.getByRole("textbox", { name: "Other answer" });
     await other.fill("Postgres");
     checkpoint = host.checkpoint();
     await other.press("Enter");

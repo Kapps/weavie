@@ -405,6 +405,12 @@
     resize: none;
   }
 
+  /* WebKit applies the window zoom twice to a placeholder's width, so an empty draft would scroll sideways. */
+  .ui-draft > textarea::placeholder {
+    min-width: 100%;
+    max-width: 100%;
+  }
+
   .ui-field-mono {
     font: var(--font-chrome-mono);
   }

@@ -3,7 +3,7 @@ import type { EditorOptionsSpec } from "./messaging/protocol-types";
 // Plain-browser defaults also provide the complete base snapshot for test hosts. The shipped app always gets
 // every field from Core's typed EditorSettings payload.
 export const DEFAULT_EDITOR_OPTIONS: EditorOptionsSpec = {
-  inlayHints: "on",
+  inlayHints: "offInReviews",
   minimap: false,
   bracketPairColorization: true,
   smoothScrolling: true,

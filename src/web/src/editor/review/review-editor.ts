@@ -92,15 +92,16 @@ export function createReviewEditor(options: {
         widgetsParent: options.scroller.element.parentElement!,
         model,
         dimension,
-        overrides: {
+        overrides: ({ inlayHints }) => ({
           readOnly: !options.editable,
+          inlayHints: { enabled: inlayHints === "offInReviews" ? "off" : inlayHints },
           automaticLayout: false,
           smoothScrolling: false,
           renderLineHighlightOnlyWhenFocus: true,
           // Visible-line width changes must not change the section's height.
           scrollbar: { horizontalScrollbarSize, ignoreHorizontalScrollbarInContentHeight: true },
           padding: { top: 6, bottom: 6 + horizontalScrollbarSize },
-        },
+        }),
         hiddenSource: HIDDEN_AREAS_SOURCE,
         onHeight: measure,
         onClick: (event) => {

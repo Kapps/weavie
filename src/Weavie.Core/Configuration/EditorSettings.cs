@@ -189,12 +189,13 @@ public static class EditorSettings {
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Device,
 			Description = "Inline type and parameter-name hints in the editor (the greyed ': Type' and "
-				+ "'name:' annotations). 'offUnlessPressed' hides them until you hold Ctrl+Alt; "
-				+ "'onUnlessPressed' shows them until you do.",
+				+ "'name:' annotations). 'offInReviews' hides them in the review of all changed files and shows "
+				+ "them everywhere else; the other values apply everywhere. 'offUnlessPressed' hides them until "
+				+ "you hold Ctrl+Alt; 'onUnlessPressed' shows them until you do.",
 			Aliases = ["inlay hints", "type hints", "parameter hints", "inline hints", "parameter name hints"],
-			AllowedValues = ["on", "off", "offUnlessPressed", "onUnlessPressed"],
+			AllowedValues = ["offInReviews", "on", "off", "offUnlessPressed", "onUnlessPressed"],
 			Apply = ApplyMode.Live,
-			Default = "on",
+			Default = "offInReviews",
 		});
 
 		registry.Register(Toggle(Minimap, "Show the minimap (code overview) on the editor's right edge.",

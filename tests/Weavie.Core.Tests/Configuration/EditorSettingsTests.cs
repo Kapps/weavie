@@ -15,6 +15,19 @@ public sealed class EditorSettingsTests {
 	}
 
 	[Fact]
+	public void InlayHints_AreOffInReviewsUntilSet() {
+		using var directory = new TempDirectory("weavie-editor-settings");
+		using var store = CoreSettings.CreateStore(directory.Combine("settings.toml"), enableWatcher: false);
+		var changes = new List<object?>();
+		using var subscription = store.Subscribe(EditorSettings.InlayHints, change => changes.Add(change.NewValue));
+
+		Assert.Equal("offInReviews", store.RequireString(EditorSettings.InlayHints));
+		store.Set(EditorSettings.InlayHints, JsonDocument.Parse("\"on\"").RootElement.Clone());
+
+		Assert.Equal(["on"], changes);
+	}
+
+	[Fact]
 	public void ReviewScreensAhead_IsInTheOptionsPayload() {
 		using var directory = new TempDirectory("weavie-editor-settings");
 		using var store = CoreSettings.CreateStore(directory.Combine("settings.toml"), enableWatcher: false);

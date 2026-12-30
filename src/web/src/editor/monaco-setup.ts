@@ -20,6 +20,9 @@ type EditorConstruction = Pick<
   "dimension" | "overflowWidgetsDomNode"
 >;
 
+/** The options an editor sets itself, given the user's settings, which they win over. */
+export type EditorOverrides = (settings: EditorOptionsSpec) => monaco.editor.IEditorOptions;
+
 // Workers + the VSCode service substrate are wired in `vscode-services.ts` (initEditorServices), which must run
 // before any editor is created. TS/JS intelligence comes from a real LSP server (lsp/lsp-client.ts), not ts.worker.
 
@@ -29,7 +32,7 @@ type EditorConstruction = Pick<
  * tsserver-family servers treat them as project files and publish diagnostics.
  */
 export function createEditor(container: HTMLElement): monaco.editor.IStandaloneCodeEditor {
-  const editor = buildEditor(container, null, {}, {});
+  const editor = buildEditor(container, null, () => ({}), {});
 
   // Publish the live editor for e2e / diagnostics introspection (read-only); a rebuild overwrites it. See
   // global.d.ts.
@@ -49,7 +52,7 @@ export function createEmbeddedEditor(
   container: HTMLElement,
   model: monaco.editor.ITextModel,
   construction: Required<EditorConstruction>,
-  overrides: monaco.editor.IEditorOptions,
+  overrides: EditorOverrides,
 ): monaco.editor.IStandaloneCodeEditor {
   return buildEditor(container, model, overrides, construction);
 }
@@ -58,7 +61,7 @@ export function createEmbeddedEditor(
 function buildEditor(
   container: HTMLElement,
   model: monaco.editor.ITextModel | null,
-  overrides: monaco.editor.IEditorOptions,
+  overrides: EditorOverrides,
   construction: EditorConstruction,
 ): monaco.editor.IStandaloneCodeEditor {
   // Typography + behavior are user settings, live-updated below.
@@ -89,7 +92,7 @@ function buildEditor(
     acceptSuggestionOnEnter: "smart",
     // Editor behavior (minimap, inlay hints, word wrap, hover delay, …) — each a typed Weavie setting.
     ...toMonacoOptions(editorOptions, model),
-    ...overrides,
+    ...overrides(editorOptions),
     ...construction,
   });
   const definitions = editor.getContribution<GotoDefinitionAtPositionEditorContribution>(
@@ -113,14 +116,14 @@ function buildEditor(
 
   // Apply live editor-option changes the same way fonts do.
   const offEditorOptions = onEditorOptionsChanged((next) => {
-    editor.updateOptions({ ...toMonacoOptions(next, editor.getModel()), ...overrides });
+    editor.updateOptions({ ...toMonacoOptions(next, editor.getModel()), ...overrides(next) });
     applySuggestExpandDocs(next.suggestExpandDocs);
   });
   editor.onDidDispose(offEditorOptions);
 
   // Sticky scroll follows the file's length, so a model swap or an edit crossing the limit flips it.
   const syncStickyScroll = (): void => {
-    if (overrides.stickyScroll !== undefined) return;
+    if (overrides(currentEditorOptions()).stickyScroll !== undefined) return;
     const enabled = stickyScrollEnabled(currentEditorOptions(), editor.getModel());
     if (editor.getOption(monaco.editor.EditorOption.stickyScroll).enabled !== enabled) {
       editor.updateOptions({ stickyScroll: { enabled } });
@@ -142,13 +145,13 @@ function stickyScrollEnabled(
 }
 
 // Maps Weavie's flat editor-option settings onto Monaco's nested IEditorOptions shape. The string-union
-// values match Monaco's option types exactly, so this is a straight structural mapping.
+// values match Monaco's option types, except the inlay-hint default, which the review overrides.
 function toMonacoOptions(
   o: EditorOptionsSpec,
   model: monaco.editor.ITextModel | null,
 ): monaco.editor.IEditorOptions {
   return {
-    inlayHints: { enabled: o.inlayHints },
+    inlayHints: { enabled: o.inlayHints === "offInReviews" ? "on" : o.inlayHints },
     minimap: { enabled: o.minimap },
     bracketPairColorization: { enabled: o.bracketPairColorization },
     smoothScrolling: o.smoothScrolling,

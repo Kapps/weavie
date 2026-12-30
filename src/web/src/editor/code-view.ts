@@ -3,7 +3,7 @@
 
 import { interfaceLine } from "../fonts";
 import { hiddenAreas } from "./hidden-areas";
-import { createEmbeddedEditor, monaco } from "./monaco-setup";
+import { createEmbeddedEditor, type EditorOverrides, monaco } from "./monaco-setup";
 import { plainEditorPress } from "./selection-gestures";
 import "./code-view.css";
 
@@ -55,7 +55,7 @@ export interface CodeViewOptions {
   widgetsParent: HTMLElement;
   model: monaco.editor.ITextModel;
   dimension: monaco.editor.IDimension;
-  overrides: monaco.editor.IEditorOptions;
+  overrides: EditorOverrides;
   /** The owner of the view's hidden lines, so another owner's stay. */
   hiddenSource: string;
   onHeight: (height: number) => void;
@@ -70,7 +70,7 @@ export function createCodeView(options: CodeViewOptions): CodeView {
     mount,
     options.model,
     { dimension: options.dimension, overflowWidgetsDomNode: widgets },
-    { ...embeddedEditorChrome, ...options.overrides },
+    (settings) => ({ ...embeddedEditorChrome, ...options.overrides(settings) }),
   );
   interface Band {
     band: CodeBand;

@@ -1180,7 +1180,16 @@ test.describe("ACP composer", () => {
 
     publishPane(choice("choice-other"));
     const other = page.getByRole("textbox", { name: "Other answer" });
-    await other.fill("Postgres");
+    // The first row is marked, and advertises the accept key, only while that key would send it.
+    for (const typed of ["Postgres", " ", "Postgres"]) {
+      await other.fill(typed);
+      const marked = typed.trim() === "";
+      await expect(page.locator(".agent-choice-row.default")).toHaveCount(marked ? 1 : 0);
+      await expect(rows.first()).toHaveAttribute(
+        "title",
+        marked ? "Cookie (Alt+1, Alt+Enter)" : "Cookie (Alt+1)",
+      );
+    }
     checkpoint = host.checkpoint();
     await other.press("Enter");
     expect(await waitForAgentPayload("input", checkpoint)).toMatchObject({

@@ -49,15 +49,12 @@ export function ChoiceRequestActions(
     onCleanup(() => setContext("agentChoicePending", false));
   });
 
+  // The option the accept key would send; a typed answer takes its place.
+  const isDefault = (value: string): boolean => value === preferred() && other().trim() === "";
   const indexKey = (index: number): string =>
     props.answersToKeys ? liveIndexedKeyLabel(CommandIds.agentAnswerByIndex, index + 1) : "";
   const rowKeys = (index: number, value: string): string =>
-    [
-      indexKey(index),
-      value === preferred() && other().trim() === ""
-        ? ownedKeyLabel(props, CommandIds.agentAcceptInput)
-        : "",
-    ]
+    [indexKey(index), isDefault(value) ? ownedKeyLabel(props, CommandIds.agentAcceptInput) : ""]
       .filter((key) => key !== "")
       .join(", ");
 
@@ -75,7 +72,7 @@ export function ChoiceRequestActions(
           <button
             type="button"
             class="agent-choice-row ui-row ui-row-stack"
-            classList={{ default: option.value === preferred() }}
+            classList={{ default: isDefault(option.value) }}
             title={withKey(option.label, rowKeys(index(), option.value))}
             onClick={() => answer(option.value)}
           >

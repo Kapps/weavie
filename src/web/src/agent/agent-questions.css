@@ -63,7 +63,6 @@
   background: var(--button-bg);
   box-shadow: inset 4px 0 0 color-mix(in srgb, var(--button-bg) 50%, var(--fg));
   color: var(--button-fg);
-  font-weight: var(--font-weight-emphasis);
 }
 
 :root[data-theme-type="light"] .agent-choice-row.default:hover {

@@ -432,6 +432,8 @@ async function citeAtLength(page: Page, session: string, reply: string) {
   await submitAcpDraft(surface, reply);
   const cite = surface.locator(".agent-entry-result .agent-finding-ref");
   await expect(cite).toBeVisible();
+  // The reply moves down when the turn ends and its working line goes.
+  await expect(surface.locator(".agent-working")).toHaveCount(0);
   const edges = async (element: Locator) => {
     const { x, y, width, height } = (await element.boundingBox())!;
     return { left: Math.round(x), right: Math.round(x + width), y, height };

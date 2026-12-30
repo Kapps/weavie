@@ -46,6 +46,15 @@ test("title-only ACP choices show their question and retain the answer through h
         }),
       );
       expect(fits).toBe(true);
+      // Typing unmarks the default row; the same font keeps its text from rewrapping and moving the box.
+      const defaultRow = card.locator(".agent-choice-row").first();
+      const font = () => defaultRow.evaluate((row) => getComputedStyle(row).font);
+      const marked = await font();
+      const box = card.getByRole("textbox", { name: "Other answer" });
+      await box.fill("Keep both");
+      await expect(defaultRow).not.toHaveClass(/default/);
+      expect(await font()).toBe(marked);
+      await box.fill("");
       await card.screenshot({ path: testInfo.outputPath(`question-${width}-${colorScheme}.png`) });
     }
   }

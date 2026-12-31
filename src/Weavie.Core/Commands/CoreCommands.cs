@@ -301,7 +301,7 @@ public static partial class CoreCommands {
 	/// <summary>Moves the focused walkthrough to its previous stop.</summary>
 	public const string PreviousWalkthroughStop = "weavie.walkthrough.previousStop";
 
-	/// <summary>Copies the focused or newest fenced code block in structured-agent output.</summary>
+	/// <summary>Copies the pointed-at inline code, or the focused or newest code block, in structured-agent output.</summary>
 	public const string CopyAgentCodeBlock = "weavie.agent.copyCodeBlock";
 
 	/// <summary>Toggles the active structured agent between its Plan and default collaboration modes.</summary>
@@ -1762,11 +1762,11 @@ public static partial class CoreCommands {
 
 		registry.Register(new CommandDefinition {
 			Id = CopyAgentCodeBlock,
-			Title = "Copy Code Block",
+			Title = "Copy Code",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Copy the focused code block in agent output to the clipboard, or the newest code block when "
-				+ "none is focused.",
+			Description = "Copy code in agent output to the clipboard: the inline code under the pointer, else the code "
+				+ "in or around the focused link, else the focused code block, else the newest one.",
 			Aliases = ["copy code", "copy command", "copy snippet", "copy code block"],
 			When = "agentFocused",
 		});

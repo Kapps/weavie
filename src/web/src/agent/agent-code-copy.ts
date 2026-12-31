@@ -59,69 +59,110 @@ export function installAgentCodeCopy(host: HTMLElement): () => void {
   };
 }
 
-const INLINE_CODE_HOST = ".agent-markdown, .agent-finding-point-text";
+// The page's one inline copy button, and the code it sits beside.
+let inline: { code: HTMLElement; anchor: HTMLElement; button: HTMLButtonElement } | undefined;
+
+function inlineCodeAt(target: Element): HTMLElement | null {
+  const code = target.closest<HTMLElement>(":is(.agent-markdown, .agent-finding-point-text) code");
+  return code?.closest("pre") ? null : code;
+}
 
 /** Shows a copy button beside the inline code under the pointer, over the text there so that no line moves. */
 export function installInlineCodeCopy(): () => void {
-  let shown: HTMLElement | undefined;
-  const hide = (): void => {
-    shown?.remove();
-    shown = undefined;
-  };
+  let y = 0;
   // Heard for the whole page: an element removed from under the pointer never says the pointer left it.
-  const over = (event: PointerEvent): void => {
+  const track = (event: PointerEvent): void => {
     // Touch has no hover, and a drag is selecting text.
     if (event.pointerType === "touch" || event.buttons !== 0) return;
     const target = event.target as Element;
-    const code = target.closest<HTMLElement>("code");
-    if (shown?.contains(target) || (code !== null && shown?.previousSibling === code)) return;
-    hide();
-    const host = code?.closest(INLINE_CODE_HOST);
-    if (code && host && code.closest("pre") === null) shown = showInlineCopy(code, host);
+    if (inline?.anchor.contains(target)) return;
+    y = event.clientY;
+    const code = inlineCodeAt(target);
+    if (code === null) hideInlineCopy();
+    else showInlineCopy(code, y);
   };
-  document.addEventListener("pointerover", over);
-  document.documentElement.addEventListener("pointerleave", hide);
+  const scrolled = (event: Event): void => {
+    if (inline && event.target === inline.code.closest("table")) showInlineCopy(inline.code, y);
+  };
+  const stop = new AbortController();
+  const { signal } = stop;
+  document.addEventListener("pointerover", track, { signal });
+  document.addEventListener("pointermove", track, { signal });
+  document.addEventListener("scroll", scrolled, { capture: true, signal });
+  document.documentElement.addEventListener("pointerleave", hideInlineCopy, { signal });
   return () => {
-    hide();
-    document.removeEventListener("pointerover", over);
-    document.documentElement.removeEventListener("pointerleave", hide);
+    stop.abort();
+    hideInlineCopy();
   };
 }
 
+function hideInlineCopy(): void {
+  inline?.anchor.remove();
+  inline = undefined;
+}
+
+/** Puts the button at the end of the line of `code` at height `y`, never past the edge that would clip it. */
+function showInlineCopy(code: HTMLElement, y: number): HTMLButtonElement {
+  if (inline?.code !== code) {
+    hideInlineCopy();
+    inline = { code, ...inlineCopyAfter(code) };
+  }
+  const { anchor, button } = inline!;
+  const box = code.closest("table, .agent-markdown, .agent-finding-point-text")!;
+  const edge = box.getBoundingClientRect().right - button.offsetWidth;
+  const lines = [...code.getClientRects()];
+  const line = lines.find((rect) => y <= rect.bottom) ?? lines.at(-1)!;
+  const from = anchor.getBoundingClientRect();
+  button.style.left = `${Math.min(line.right, edge) - from.left}px`;
+  button.style.top = `${line.top - from.top}px`;
+  button.style.height = `${line.height}px`;
+  return button;
+}
+
 // The button hangs off an empty span after the code, so it scrolls and goes with the text.
-function showInlineCopy(code: HTMLElement, host: Element): HTMLElement {
+function inlineCopyAfter(code: HTMLElement): { anchor: HTMLElement; button: HTMLButtonElement } {
   const anchor = document.createElement("span");
   anchor.className = "agent-inline-copy";
   const button = copyButton("agent-inline-copy-button");
-  // Reached by pointer only, since only the pointer shows it.
+  // Copy Code is its keyboard path.
   button.tabIndex = -1;
-  button.title = "Copy code";
+  button.title = copyTitle();
   // A press keeps the focus and the selection where they are.
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("click", (event) => {
     // The code can sit in a link or a row with a click of its own.
     event.preventDefault();
     event.stopPropagation();
-    writeClipboardExact(code.textContent ?? "");
-    showCopied(button, () => "Copy code");
+    copyInline(code, button);
   });
   anchor.append(button);
   code.after(anchor);
-  // Beside the end of the code's last line, but never past the edge that would clip it.
-  const edge = (code.closest("table") ?? host).getBoundingClientRect().right;
-  const end = [...code.getClientRects()].at(-1)!;
-  const from = anchor.getBoundingClientRect();
-  button.style.left = `${Math.min(end.right, edge - button.offsetWidth) - from.left}px`;
-  button.style.top = `${end.top - from.top}px`;
-  button.style.height = `${end.height}px`;
-  return anchor;
+  return { anchor, button };
 }
 
-/** Copies the focused code block, or the newest one in the active agent transcript. */
-export function copyActiveAgentCodeBlock(): boolean {
+function copyInline(code: HTMLElement, button: HTMLButtonElement): void {
+  writeClipboardExact(code.textContent ?? "");
+  showCopied(button);
+}
+
+/**
+ * Copies the inline code whose button shows or whose link has focus, else the focused code block, else the newest
+ * one in the active agent transcript.
+ */
+export function copyActiveAgentCode(): boolean {
   const active = document.activeElement;
+  if (inline?.code.isConnected) {
+    copyInline(inline.code, inline.button);
+    return true;
+  }
+  const code = active && inlineCodeAt(active);
+  if (code) {
+    copyInline(code, showInlineCopy(code, active.getBoundingClientRect().top));
+    active.addEventListener("blur", hideInlineCopy, { once: true });
+    return true;
+  }
   const block =
-    (active instanceof Element ? active.closest<HTMLElement>(".agent-code-block") : null) ??
+    active?.closest<HTMLElement>(".agent-code-block") ??
     Array.from(
       document
         .querySelector(".agent-surface")
@@ -141,11 +182,11 @@ function copyBlock(block: HTMLElement): boolean {
     return false;
   }
   writeClipboardExact((pre.textContent ?? "").replace(/\n$/, ""));
-  showCopied(button, copyTitle);
+  showCopied(button);
   return true;
 }
 
-function showCopied(button: HTMLButtonElement, title: () => string): void {
+function showCopied(button: HTMLButtonElement): void {
   window.clearTimeout(resets.get(button));
   button.innerHTML = COPIED_ICON;
   button.title = "Copied";
@@ -155,7 +196,7 @@ function showCopied(button: HTMLButtonElement, title: () => string): void {
     window.setTimeout(() => {
       resets.delete(button);
       button.innerHTML = COPY_ICON;
-      button.title = title();
+      button.title = copyTitle();
       button.classList.remove("copied");
     }, COPIED_MS),
   );

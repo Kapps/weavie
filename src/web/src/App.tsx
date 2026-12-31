@@ -16,7 +16,7 @@ import { AgentPane } from "./agent/AgentPane";
 import { toggleAgentToolOutput } from "./agent/AgentToolOutput";
 import { agentBackground, runningLocalBackground } from "./agent/agent-background-store";
 import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from "./agent/agent-cards";
-import { copyActiveAgentCodeBlock, installInlineCodeCopy } from "./agent/agent-code-copy";
+import { copyActiveAgentCode, installInlineCodeCopy } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
 import { agentScripts, scriptsArmed } from "./agent/agent-scripts-store";
@@ -1792,7 +1792,7 @@ export default function App(): JSX.Element {
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
       registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
-      registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
+      registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCode()),
       registerCommand(CommandIds.toggleFileBrowser, () => toggleBrowser()),
       registerCommand(CommandIds.filterFileBrowser, async (_args, { session }) => {
         if (session === null) throw new Error("Select a session to filter files.");

@@ -1,7 +1,7 @@
 import { EOL } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { CommandInfo } from "../src/commands/types";
 import { test } from "./harness/network-fixtures";
 import { MockHost, mockSession } from "./mock-host";
@@ -9,8 +9,9 @@ import { MockHost, mockSession } from "./mock-host";
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
 // Each fenced block in an agent reply carries a copy button that copies the block's exact contents, and the
-// Copy Code Block command (unbound by default; bound here as a user would) copies the focused block or, with
-// none focused, the newest one.
+// Copy Code command (unbound by default; bound here as a user would) copies the focused block or, with none
+// focused, the newest one. Inline code shows the same button while the pointer is over it, and the command copies
+// that code, or the code around a focused link, first.
 
 const acpSession = mockSession("cx", "acp", "acp");
 const COPY_COMMAND = "weavie.agent.copyCodeBlock";
@@ -50,14 +51,12 @@ test.describe("agent code block copy", () => {
   const clipboard = (page: Page): Promise<string> =>
     page.evaluate(() => navigator.clipboard.readText());
 
-  test("copies a block's exact contents from its button or the shortcut", async ({ page }) => {
-    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
-    await host.waitUntilConnected();
+  const publishCopyCommand = (): void => {
     host.publishHost("commands", "catalog", {
       commands: [
         {
           id: COPY_COMMAND,
-          title: "Copy Code Block",
+          title: "Copy Code",
           runsIn: "web",
           owner: "backend",
           executionLane: COPY_COMMAND,
@@ -71,6 +70,12 @@ test.describe("agent code block copy", () => {
       ],
       keybindings: [{ key: "alt+c", command: COPY_COMMAND, when: "agentFocused" }],
     });
+  };
+
+  test("copies a block's exact contents from its button or the shortcut", async ({ page }) => {
+    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+    await host.waitUntilConnected();
+    publishCopyCommand();
     host.publishAgentPane(acpSession.address, {
       providerId: "acp",
       type: "item-completed",
@@ -108,6 +113,7 @@ test.describe("agent code block copy", () => {
   }) => {
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
     await host.waitUntilConnected();
+    publishCopyCommand();
     const command = "dotnet build src/Weavie.Headless --configuration Release --no-restore -v q";
     host.publishAgentPane(acpSession.address, {
       providerId: "acp",
@@ -141,26 +147,70 @@ test.describe("agent code block copy", () => {
         }),
       );
     const before = await layout();
+    const hoverLine = async (element: Locator, line: number) => {
+      const start = await element.evaluate((node, index) => {
+        const { x, y } = [...node.getClientRects()].at(index)!;
+        return { x, y };
+      }, line);
+      await page.mouse.move(start.x + 8, start.y + 8);
+    };
+    // The way a hand gets there: over everything between the pointer and the button.
+    const pressCopy = async () => {
+      const { x, y, width, height } = (await copy.boundingBox())!;
+      await page.mouse.move(x + width / 2, y + height / 2, { steps: 20 });
+      await page.mouse.down();
+      await page.mouse.up();
+    };
 
     // A command wrapped over lines, a link, a one-letter cell, and a path cut off by its table's edge.
     const texts = [command, "the notes", "2", `src/${"deep/".repeat(40)}file.ts`];
     for (const [index, text] of texts.entries()) {
-      const start = await code.nth(index).evaluate((element) => {
-        const { x, y } = element.getClientRects()[0]!;
-        return { x, y };
-      });
-      await page.mouse.move(start.x + 8, start.y + 8);
+      await hoverLine(code.nth(index), 0);
       await expect(copy).toHaveCount(1);
       expect(await layout()).toEqual(before);
       const [button, edge] = [(await copy.boundingBox())!, (await reply.boundingBox())!];
       expect(button.x + button.width).toBeLessThanOrEqual(edge.x + edge.width + 0.5);
-      await copy.click();
+      await pressCopy();
       await expect.poll(() => clipboard(page)).toBe(text);
       await expect(copy).toHaveClass(/copied/);
       await page.locator("[data-agent-composer] textarea").hover();
       await expect(copy).toHaveCount(0);
     }
     await code.last().hover();
+    await expect(copy).toHaveCount(0);
+
+    // The button follows the pointer to another line of the same code.
+    await hoverLine(code.first(), 0);
+    const first = (await copy.boundingBox())!;
+    await hoverLine(code.first(), -1);
+    await expect.poll(async () => (await copy.boundingBox())!.y).toBeGreaterThan(first.y + 10);
+
+    // It stays in view while its table scrolls under a resting pointer.
+    const path = code.nth(3);
+    const table = (await reply.locator("table").boundingBox())!;
+    await hoverLine(path, 0);
+    await page.mouse.wheel(540, 0);
+    await expect
+      .poll(() => reply.locator("table").evaluate((element) => element.scrollLeft))
+      .toBeGreaterThan(400);
+    await expect
+      .poll(async () => (await copy.boundingBox())!.x + 22)
+      .toBeCloseTo(table.x + table.width, 0);
+    await pressCopy();
+    await expect.poll(() => clipboard(page)).toBe(texts[3]);
+
+    // The command copies the code under the pointer, or the code around the focused link.
+    await page.locator("[data-agent-composer] textarea").click();
+    await hoverLine(code.nth(1), 0);
+    await expect(copy).toHaveAttribute("title", "Copy code (Alt+C)");
+    await page.keyboard.press("Alt+C");
+    await expect.poll(() => clipboard(page)).toBe("the notes");
+    await page.locator("[data-agent-composer] textarea").hover();
+    await code.first().getByRole("link").focus();
+    await page.keyboard.press("Alt+C");
+    await expect.poll(() => clipboard(page)).toBe(command);
+    await expect(copy).toHaveClass(/copied/);
+    await page.locator("[data-agent-composer] textarea").focus();
     await expect(copy).toHaveCount(0);
 
     // The first file any press opens is the one pressed here.

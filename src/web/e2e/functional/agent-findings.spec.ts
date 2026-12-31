@@ -897,6 +897,8 @@ test("finding point links open from the preview and expanded text without toggli
     await expect(guide).toHaveURL(url);
     await guide.close();
   };
+  // Tab reaches a preview's link once the browser has reported the link visible.
+  await expect(link).toHaveAttribute("tabindex", "0");
   await toggle.focus();
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();

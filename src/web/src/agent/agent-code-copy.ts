@@ -122,7 +122,7 @@ function hideInlineCopy(): void {
   inline = undefined;
 }
 
-/** Puts the button at the end of the line under the pointer, never past the edge that would clip it. */
+/** Puts the button beside the line under the pointer, or over its end where the button would be clipped or in the way. */
 function placeInlineCopy(copy: InlineCopy): void {
   const { code, box, anchor, button, y } = copy;
   const lines = [...code.getClientRects()];
@@ -133,11 +133,24 @@ function placeInlineCopy(copy: InlineCopy): void {
     return;
   }
   copy.line = line;
-  const edge = box.getBoundingClientRect().right - button.offsetWidth;
+  const width = button.offsetWidth;
+  const edge = box.getBoundingClientRect().right - width;
+  const beside = pressableBeside(copy, line, width) ? line.right - width : line.right;
   const from = anchor.getBoundingClientRect();
-  button.style.left = `${Math.min(line.right, edge) - from.left}px`;
+  button.style.left = `${Math.min(beside, edge) - from.left}px`;
   button.style.top = `${line.top - from.top}px`;
   button.style.height = `${line.height}px`;
+}
+
+// Whether a link or more code starts within `width` of the line: the button there would take its presses.
+function pressableBeside({ box, anchor }: InlineCopy, line: DOMRect, width: number): boolean {
+  const y = (line.top + line.bottom) / 2;
+  for (let x = line.right + 1; x < line.right + width; x += 5) {
+    const under = document.elementsFromPoint(x, y).find((element) => !anchor.contains(element));
+    const pressable = under?.closest("a, button, code");
+    if (pressable && box.contains(pressable)) return true;
+  }
+  return false;
 }
 
 // The button hangs off an empty span after the code, so it scrolls and goes with the text.

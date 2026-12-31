@@ -131,6 +131,8 @@ test.describe("agent code block copy", () => {
         "```",
         WATCH,
         "```",
+        "",
+        "Or `alpha`, [the next](docs/next.md).",
       ].join("\n"),
     });
     const reply = page.locator(".agent-markdown", { hasText: "twice" });
@@ -138,7 +140,7 @@ test.describe("agent code block copy", () => {
     const copy = reply
       .getByRole("button", { name: "Copy code" })
       .and(page.locator(".agent-inline-copy-button"));
-    await expect(code).toHaveCount(5);
+    await expect(code).toHaveCount(6);
     const layout = () =>
       reply.evaluate((root) =>
         [root, ...root.querySelectorAll("p, td, code")].map((element) => {
@@ -176,8 +178,13 @@ test.describe("agent code block copy", () => {
       await page.locator("[data-agent-composer] textarea").hover();
       await expect(copy).toHaveCount(0);
     }
-    await code.last().hover();
+    await code.nth(4).hover();
     await expect(copy).toHaveCount(0);
+
+    // Beside a link, the button stays over its own code and leaves the link its presses.
+    await hoverLine(code.last(), 0);
+    const [own, beside] = [(await code.last().boundingBox())!, (await copy.boundingBox())!];
+    expect(beside.x + beside.width).toBeCloseTo(own.x + own.width, 0);
 
     // The button follows the pointer to another line of the same code.
     await hoverLine(code.first(), 0);

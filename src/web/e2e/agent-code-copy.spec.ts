@@ -185,33 +185,66 @@ test.describe("agent code block copy", () => {
     await hoverLine(code.first(), -1);
     await expect.poll(async () => (await copy.boundingBox())!.y).toBeGreaterThan(first.y + 10);
 
-    // It stays in view while its table scrolls under a resting pointer.
+    // Following the pointer along one line measures nothing.
+    await hoverLine(code.first(), 0);
+    await page.evaluate(() => {
+      const measure = Element.prototype.getClientRects;
+      Object.assign(window, { measured: 0 });
+      Element.prototype.getClientRects = function () {
+        (window as unknown as { measured: number }).measured++;
+        return measure.call(this);
+      };
+    });
+    const at = (await copy.boundingBox())!;
+    await page.mouse.move(at.x - 10, at.y + 8, { steps: 20 });
+    expect(await page.evaluate(() => (window as unknown as { measured: number }).measured)).toBe(0);
+    await expect(copy).toHaveCount(1);
+
+    // It stays in view while its table scrolls or narrows under a resting pointer.
     const path = code.nth(3);
-    const table = (await reply.locator("table").boundingBox())!;
+    const table = reply.locator("table");
+    const atEdge = () =>
+      expect
+        .poll(async () => {
+          const [button, box] = [(await copy.boundingBox())!, (await table.boundingBox())!];
+          return button.x + button.width - box.x - box.width;
+        })
+        .toBeCloseTo(0, 0);
     await hoverLine(path, 0);
     await page.mouse.wheel(540, 0);
-    await expect
-      .poll(() => reply.locator("table").evaluate((element) => element.scrollLeft))
-      .toBeGreaterThan(400);
-    await expect
-      .poll(async () => (await copy.boundingBox())!.x + 22)
-      .toBeCloseTo(table.x + table.width, 0);
+    await expect.poll(() => table.evaluate((element) => element.scrollLeft)).toBeGreaterThan(400);
+    await atEdge();
+    const wide = (await table.boundingBox())!.width;
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ ...viewport, width: viewport.width - 200 });
+    await expect.poll(async () => (await table.boundingBox())!.width).toBeLessThan(wide);
+    await atEdge();
     await pressCopy();
     await expect.poll(() => clipboard(page)).toBe(texts[3]);
 
-    // The command copies the code under the pointer, or the code around the focused link.
-    await page.locator("[data-agent-composer] textarea").click();
+    // The command copies the code under the pointer, whatever has focus.
+    const composer = page.locator("[data-agent-composer] textarea");
+    const inCode = code.first().getByRole("link");
+    const aroundCode = reply.getByRole("link", { name: "the notes" });
+    await inCode.focus();
     await hoverLine(code.nth(1), 0);
     await expect(copy).toHaveAttribute("title", "Copy code (Alt+C)");
     await page.keyboard.press("Alt+C");
     await expect.poll(() => clipboard(page)).toBe("the notes");
-    await page.locator("[data-agent-composer] textarea").hover();
-    await code.first().getByRole("link").focus();
+    // With no code under it, the command copies the code in or around the focused link.
+    await composer.hover();
     await page.keyboard.press("Alt+C");
     await expect.poll(() => clipboard(page)).toBe(command);
-    await expect(copy).toHaveClass(/copied/);
-    await page.locator("[data-agent-composer] textarea").focus();
-    await expect(copy).toHaveCount(0);
+    await expect(page.locator(".toast-msg")).toHaveText("Code copied.");
+    await aroundCode.focus();
+    await page.keyboard.press("Alt+C");
+    await expect.poll(() => clipboard(page)).toBe("the notes");
+    // Focus moving on leaves the button of the code under the pointer alone.
+    await hoverLine(code.first(), 0);
+    await inCode.focus();
+    await expect(copy).toHaveCount(1);
+    await page.keyboard.press("Alt+C");
+    await expect.poll(() => clipboard(page)).toBe(command);
 
     // The first file any press opens is the one pressed here.
     await reply.getByRole("link", { name: "the guide" }).click();

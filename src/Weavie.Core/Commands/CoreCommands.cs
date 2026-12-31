@@ -1765,8 +1765,8 @@ public static partial class CoreCommands {
 			Title = "Copy Code",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Copy code in agent output to the clipboard: the inline code under the pointer or holding the "
-				+ "focused link, else the focused code block, else the newest one.",
+			Description = "Copy code in agent output to the clipboard: the inline code under the pointer, else the code "
+				+ "in or around the focused link, else the focused code block, else the newest one.",
 			Aliases = ["copy code", "copy command", "copy snippet", "copy code block"],
 			When = "agentFocused",
 		});

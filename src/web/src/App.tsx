@@ -16,7 +16,7 @@ import { AgentPane } from "./agent/AgentPane";
 import { toggleAgentToolOutput } from "./agent/AgentToolOutput";
 import { agentBackground, runningLocalBackground } from "./agent/agent-background-store";
 import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from "./agent/agent-cards";
-import { copyActiveAgentCodeBlock } from "./agent/agent-code-copy";
+import { copyActiveAgentCodeBlock, installInlineCodeCopy } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
 import { agentScripts, scriptsArmed } from "./agent/agent-scripts-store";
@@ -186,7 +186,6 @@ import { reviewCommandBindings } from "./editor/review/review-commands";
 import { registerReviewHintCommands } from "./editor/review-hints/review-hint-commands";
 import { registerReviewItemCommands } from "./editor/review-items/review-item-commands";
 import { SaveAsPrompt } from "./editor/SaveAsPrompt";
-import { installInlineCodeSelection } from "./editor/selection-gestures";
 // Registers the per-session editor restore listener before the host's sync response; the
 // store otherwise lives only in the later editor chunk, so the push would arrive with no listener. Also
 // keeps it alive across HMR.
@@ -2100,7 +2099,7 @@ export default function App(): JSX.Element {
     // Plain DOM highlights (agent transcript, panels) as a search-seed source; Monaco and each xterm register
     // their own, since their selections never reach the document.
     const offDocumentSelection = trackDocumentSelection();
-    const offInlineCodeSelection = installInlineCodeSelection();
+    const offInlineCodeCopy = installInlineCodeCopy();
 
     onCleanup(() => {
       offEditorOptions();
@@ -2115,7 +2114,7 @@ export default function App(): JSX.Element {
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
       offDocumentSelection();
-      offInlineCodeSelection();
+      offInlineCodeCopy();
       offSourceErrors();
       offViewBinding();
       editor.dispose();

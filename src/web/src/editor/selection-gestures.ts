@@ -96,20 +96,6 @@ export function watchSelectionGestures(
   };
 }
 
-/** Makes a triple-click in inline code select that code, where the browser takes the whole line around it. */
-export function installInlineCodeSelection(): () => void {
-  const onMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 0 || event.detail < 3 || event.defaultPrevented) return;
-    // The composed path reaches inside a source page's shadow root.
-    const code = (event.composedPath()[0] as Element).closest("code");
-    if (code === null || code.closest("pre") !== null) return;
-    event.preventDefault();
-    document.getSelection()?.selectAllChildren(code);
-  };
-  document.addEventListener("mousedown", onMouseDown);
-  return () => document.removeEventListener("mousedown", onMouseDown);
-}
-
 /** `range` cut to the drawn text it selects: a whole line's selection ends at the start of the block after it. */
 function selectedText(range: Range): Range | null {
   const texts = document.createNodeIterator(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);

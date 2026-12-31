@@ -102,4 +102,70 @@ test.describe("agent code block copy", () => {
     await page.keyboard.press("Alt+C");
     await expect.poll(() => clipboard(page)).toBe(CURL.replaceAll("\n", EOL));
   });
+
+  test("inline code shows a copy button on hover that moves no text and opens no link", async ({
+    page,
+  }) => {
+    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+    await host.waitUntilConnected();
+    const command = "dotnet build src/Weavie.Headless --configuration Release --no-restore -v q";
+    host.publishAgentPane(acpSession.address, {
+      providerId: "acp",
+      type: "item-completed",
+      itemId: "m1",
+      itemType: "agentMessage",
+      status: "completed",
+      text: [
+        `Run \`${command}\` twice, then read [\`the notes\`](docs/notes.md) or [the guide](docs/guide.md).`,
+        "",
+        "| Setting | Where |",
+        "|---|---|",
+        `| \`2\` | \`src/${"deep/".repeat(40)}file.ts\` |`,
+        "",
+        "```",
+        WATCH,
+        "```",
+      ].join("\n"),
+    });
+    const reply = page.locator(".agent-markdown", { hasText: "twice" });
+    const code = reply.locator("code");
+    const copy = reply
+      .getByRole("button", { name: "Copy code" })
+      .and(page.locator(".agent-inline-copy-button"));
+    await expect(code).toHaveCount(5);
+    const layout = () =>
+      reply.evaluate((root) =>
+        [root, ...root.querySelectorAll("p, td, code")].map((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height, element.scrollWidth];
+        }),
+      );
+    const before = await layout();
+
+    // A command wrapped over lines, a link, a one-letter cell, and a path cut off by its table's edge.
+    const texts = [command, "the notes", "2", `src/${"deep/".repeat(40)}file.ts`];
+    for (const [index, text] of texts.entries()) {
+      const start = await code.nth(index).evaluate((element) => {
+        const { x, y } = element.getClientRects()[0]!;
+        return { x, y };
+      });
+      await page.mouse.move(start.x + 8, start.y + 8);
+      await expect(copy).toHaveCount(1);
+      expect(await layout()).toEqual(before);
+      const [button, edge] = [(await copy.boundingBox())!, (await reply.boundingBox())!];
+      expect(button.x + button.width).toBeLessThanOrEqual(edge.x + edge.width + 0.5);
+      await copy.click();
+      await expect.poll(() => clipboard(page)).toBe(text);
+      await expect(copy).toHaveClass(/copied/);
+      await page.locator("[data-agent-composer] textarea").hover();
+      await expect(copy).toHaveCount(0);
+    }
+    await code.last().hover();
+    await expect(copy).toHaveCount(0);
+
+    // The first file any press opens is the one pressed here.
+    await reply.getByRole("link", { name: "the guide" }).click();
+    const reveal = await host.waitForSession(acpSession.address, "event", "files", "reveal");
+    expect(reveal.payload).toMatchObject({ path: "docs/guide.md" });
+  });
 });

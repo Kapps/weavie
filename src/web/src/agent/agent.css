@@ -1591,6 +1591,38 @@ a:has(> .agent-path-dir) {
   color: var(--accent);
 }
 
+/* Takes no room in the line; its button is placed from it. */
+.agent-inline-copy {
+  position: relative;
+}
+
+.agent-inline-copy-button {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--bar);
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.agent-inline-copy-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.agent-inline-copy-button:hover {
+  color: var(--fg);
+}
+
+.agent-inline-copy-button.copied {
+  color: var(--accent);
+}
+
 /* A card asked about text that has since changed, drawn where that text was. */
 .anchor-moved {
   margin: 0;

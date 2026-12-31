@@ -121,20 +121,6 @@ test("a whole line, or a drag past the ends of its text, offers the reply's sele
   await drag(page, [words.right, middle], [words.x, box.y - 60]);
   expect(await selected()).toContain("delta echo foxtrot\n");
   await expect(toolbar).toHaveCount(0);
-
-  // Inline code is picked on its own, while the words around it still take the whole line.
-  await submitAcpDraft(surface, "run `tool build --all` before `start`");
-  const coded = surface.locator(".agent-markdown", { hasText: "echo: run tool build" });
-  await expect(coded.locator("code")).toHaveCount(2);
-  await expect(page.locator(".agent-working")).toHaveCount(0);
-  const code = coded.locator("code");
-  await offered(() => code.first().click({ clickCount: 3 }), "tool build --all");
-  await offered(() => code.last().click({ clickCount: 3 }), "start");
-  const sentence = await wordsBox(coded.locator("p"));
-  await offered(
-    () => page.mouse.click(sentence.x + 10, sentence.y + sentence.height / 2, { clickCount: 3 }),
-    "echo: run tool build --all before start",
-  );
 });
 
 test("the palette retains a reply selection until the user moves elsewhere", async ({ page }) => {
